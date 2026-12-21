@@ -15,7 +15,7 @@ result remains correct. A smaller input alone does not establish equivalence.
 
 ## How it works
 
-Spec Slices 0.2.2 is an experimental GitHub Spec Kit extension. It keeps the original
+Spec Slices 0.2.3 is an experimental GitHub Spec Kit extension. It keeps the original
 Markdown files in place, writes smaller files at Markdown block boundaries and
 checks that joining them restores every byte. An index maps each part to the
 source path, byte range, digest and token count. Identical parts share storage.
@@ -40,7 +40,7 @@ From the root of a project initialized with Spec Kit, run one command and
 confirm the source when prompted.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.2.2/spec-slices-0.2.2.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.2.3/spec-slices-0.2.3.zip
 ```
 
 The release includes the Markdown parser and its dependencies. Use
@@ -53,7 +53,83 @@ set `SPEC_SLICES_URL` in the agent environment to the intended loopback
 server. Model detection identifies the server model. When the agent uses a
 different provider, the measured tokens may not reflect its context.
 
-## Use your usual Spec Kit workflow
+## How to use
+
+### Upgrade an existing installation
+
+From the target project root, replace the installed extension with the
+published release. Save any local edits to the installed extension first.
+Confirm the download when prompted.
+
+```sh
+specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.2.3/spec-slices-0.2.3.zip
+specify extension info spec-slices
+```
+
+### Divide existing documents from a terminal
+
+Start in the target project root. The first line sets a shell variable
+silently. The second line starts the review. The last line displays the
+captured menu. No agent prompt is required.
+
+```sh
+SLICES=.specify/extensions/spec-slices/scripts/slices.py
+MENU=$(python3 "$SLICES" --review)
+printf '%s\n' "$MENU" | python3 -m json.tool
+```
+
+If feature selection is ambiguous, use the directory name under `specs/`.
+For example, in a workspace with `specs/001-adaptive-slices/`, replace the
+second line above with the following command.
+
+```sh
+MENU=$(python3 "$SLICES" --review --feature 001-adaptive-slices)
+```
+
+Progress appears on standard error even while the shell captures the
+JSON. The console reports the model, window, files processed and page
+count. A successful run ends with `Done`. Stop on errors and resolve them
+before proceeding. The original documents remain unchanged. The generated
+Markdown files are in `.specify/.spec-slices/objects/`.
+
+### Find a reference, read a page and check delivery
+
+Use the same shell session. This example looks up T010 and prints its page
+numbers. Use an identifier present in your own specification.
+
+```sh
+ID=$(printf '%s\n' "$MENU" | python3 -c 'import json,sys; print(json.load(sys.stdin)["review_id"])')
+python3 "$SLICES" --map T010 --review-id "$ID"
+```
+
+Replace 12 below with a page returned by the lookup. Page numbers belong
+to a specific review and may change with the model, budget or documents.
+
+```sh
+PAGE=12
+python3 "$SLICES" --page "$PAGE" --review-id "$ID"
+python3 "$SLICES" --status --review-id "$ID"
+```
+
+Use `--quiet` to hide progress in scripts. Errors remain visible. Run
+`python3 "$SLICES" --help` for all options. To highlight a literal in a
+new menu, add `--focus FR-001` to `--review`. Highlighting keeps all
+source ranges visible.
+
+- `--map` locates identifiers or single-line literal text. If wording
+  differs, try another term and inspect related sections. A search miss
+  cannot establish that a rule is absent.
+- `--page` returns one exact page. The model chooses what to read next.
+  Check preambles, exceptions, cancellations and cross-file references.
+- `--status` lists pages emitted and remaining for the review. Delivery
+  does not prove that the model understood or applied a rule.
+
+Keep the same configured model and server during a review. Request a new
+menu if sources or settings change. Resolve errors before relying on a
+partial review. Older scripts can still use `--find KEY` and
+`--find KEY --read LIMIT` for standalone literal selection.
+
+### Continue with Spec Kit
 
 Continue with your normal Spec Kit commands. Installation registers
 `speckit.spec-slices.sync` as a required hook after specify, clarify, plan,
@@ -70,51 +146,6 @@ The review menu covers the active feature under `specs/` and shared
 Markdown in `.specify/memory/`. The hook does not intercept other tools
 or relax mandatory workflow checks. When a full audit is required, the
 model must cover every relevant page and complete the prescribed checks.
-
-## Inspect a review manually
-
-If the client skips the hook, run the inventory command from the target
-project root. This also lets you inspect the menu the model receives.
-
-```sh
-SLICES=.specify/extensions/spec-slices/scripts/slices.py
-python3 "$SLICES" --review
-```
-
-The JSON menu gives the review ID, file ranges and page numbers. If several
-features exist, specify the directory name under `specs/`. For example,
-the following request highlights FR-001 while keeping the entire feature
-menu visible. Replace the feature and identifier with your own values.
-
-```sh
-python3 "$SLICES" --review --feature 001-adaptive-slices --focus FR-001 --limit 1800
-```
-
-Copy the review ID from the chosen menu. Use the page numbers from that
-same review. The examples below use shell variables to make both inputs
-explicit.
-
-```sh
-REVIEW_ID='replace-with-the-returned-review-id'
-python3 "$SLICES" --map FR-001 --review-id "$REVIEW_ID"
-python3 "$SLICES" --map "mandatory coverage" --review-id "$REVIEW_ID"
-PAGE='replace-with-a-page-number-from-the-menu'
-python3 "$SLICES" --page "$PAGE" --review-id "$REVIEW_ID"
-python3 "$SLICES" --status --review-id "$REVIEW_ID"
-```
-
-- `--map` locates identifiers or single-line literal text. If wording
-  differs, try another term and inspect related sections. A search miss
-  cannot establish that a rule is absent.
-- `--page` returns one exact page. The model chooses what to read next.
-  Check preambles, exceptions, cancellations and cross-file references.
-- `--status` lists pages emitted and remaining for the review. Delivery
-  does not prove that the model understood or applied a rule.
-
-Keep the same configured model and server during a review. Request a new
-menu if sources or settings change. Resolve errors before relying on a
-partial review. Older scripts can still use `--find KEY` and
-`--find KEY --read LIMIT` for standalone literal selection.
 
 ### Budget and limits
 
