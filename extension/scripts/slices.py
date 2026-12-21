@@ -17,6 +17,11 @@ if vendor.is_dir():
     sys.path.insert(0, str(vendor))
 from markdown_it import MarkdownIt
 
+if __package__:
+    from .console import Console
+else:
+    from console import Console
+
 
 class LocalOnly(HTTPRedirectHandler):
     def redirect_request(self, *args):
@@ -100,7 +105,7 @@ def sources():
             yield path
 
 
-def generate(model, window, count, used=None, reserve=None, query=None, validate=None, inputs=sources, ceiling=None):
+def generate(model, window, count, used=None, reserve=None, query=None, validate=None, inputs=sources, ceiling=None, progress=None):
     if window <= 0 or used is not None and used < 0:
         raise ValueError("Invalid window or usage")
     reserve = reserve if reserve is not None else window // 3
@@ -129,7 +134,10 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
     manifest = dict(model=model, window=window, used=used, reserve=reserve,
                     available=budget, cap=cap, files={})
     matches = []
-    for path in inputs():
+    files = list(inputs())
+    for index, path in enumerate(files, 1):
+        if progress:
+            progress(f"Indexing {index}/{len(files)} | {path}")
         raw = path.read_bytes()
         sizes = {}
         def measure(block):
@@ -219,23 +227,42 @@ def discover(url, requested):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--url", default=os.getenv("SPEC_SLICES_URL"))
-    parser.add_argument("--model", default=os.getenv("SPEC_SLICES_MODEL"))
-    parser.add_argument("--window", type=int, default=os.getenv("SPEC_SLICES_WINDOW"))
-    parser.add_argument("--used", type=int, default=os.getenv("SPEC_SLICES_USED"))
-    parser.add_argument("--reserve", type=int, default=os.getenv("SPEC_SLICES_RESERVE"))
-    parser.add_argument("--find")
-    parser.add_argument("--read", type=int, metavar="MAX_TOKENS")
+    parser = argparse.ArgumentParser(
+        description="Index Spec Kit documents and read exact source passages.",
+        epilog="Run --review first, then use its --review-id with --map, --page or --status.")
+    parser.add_argument("-q", "--quiet", action="store_true",
+                        help="hide progress on stderr but keep errors")
+    parser.add_argument("--url", default=os.getenv("SPEC_SLICES_URL"),
+                        help="loopback llama-server URL (default ports 8080, then 18080)")
+    parser.add_argument("--model", default=os.getenv("SPEC_SLICES_MODEL"),
+                        help="require this model ID")
+    parser.add_argument("--window", type=int, default=os.getenv("SPEC_SLICES_WINDOW"),
+                        help="cap the effective context in tokens")
+    parser.add_argument("--used", type=int, default=os.getenv("SPEC_SLICES_USED"),
+                        help="current conversation usage in tokens, if known")
+    parser.add_argument("--reserve", type=int, default=os.getenv("SPEC_SLICES_RESERVE"),
+                        help="tokens reserved for other work")
+    parser.add_argument("--find",
+                        help="locate a literal across all sources")
+    parser.add_argument("--read", type=int, metavar="MAX_TOKENS",
+                        help="emit matching slices within the given limit")
     actions = parser.add_mutually_exclusive_group()
-    actions.add_argument("--review", action="store_true")
-    actions.add_argument("--page", type=int)
-    actions.add_argument("--map")
-    actions.add_argument("--status", action="store_true")
-    parser.add_argument("--feature")
-    parser.add_argument("--focus")
-    parser.add_argument("--limit", type=int)
-    parser.add_argument("--review-id")
+    actions.add_argument("--review", action="store_true",
+                         help="index the active feature and show its page menu")
+    actions.add_argument("--page", type=int,
+                         help="emit one numbered page with its source label")
+    actions.add_argument("--map",
+                         help="locate a literal in a review")
+    actions.add_argument("--status", action="store_true",
+                         help="list emitted and remaining pages")
+    parser.add_argument("--feature",
+                        help="choose a directory under specs/")
+    parser.add_argument("--focus",
+                        help="highlight a literal without filtering the menu")
+    parser.add_argument("--limit", type=int,
+                        help="set an upper bound on tokens per page")
+    parser.add_argument("--review-id",
+                        help="use the ID returned by --review")
     args = parser.parse_args()
     lookup = args.page is not None or args.map is not None or args.status
     if lookup != (args.review_id is not None):
@@ -250,10 +277,12 @@ def main():
         parser.error("--read requires --find")
     if args.find and len(args.find.splitlines()) != 1:
         parser.error("--find requires a single line")
+    progress = Console(args)
     url, (model, window, count) = discover(args.url, args.model)
     initial = (model, window)
     if args.window is not None:
         window = min(window, args.window)
+    progress(f"Model | {model} | Server window {initial[1]:,} tokens")
     def validate():
         new_model, new_window, _ = endpoint(url, model)
         if (new_model, new_window) != initial:
@@ -263,19 +292,30 @@ def main():
             from . import review
         else:
             import review
-        return review.run(args, initial, count, validate, sys.modules[__name__])
-    result = generate(model, window, count, args.used, args.reserve, args.find, validate)
+        return review.run(args, initial, count, validate, sys.modules[__name__], progress)
+    result = generate(model, window, count, args.used, args.reserve, args.find, validate, progress=progress)
     if args.read is None:
         print(json.dumps(result))
+        if args.find:
+            progress.done(f"Matching slices: {len(result['matches'])}",
+                          "Use --find KEY --read MAX_TOKENS to read matching slices.")
+        else:
+            progress.done(f"Files indexed: {result['files']}", "Run --review to get a page menu.")
     else:
         if result["available"] is None:
-            print("Conversation usage unknown. Only the explicit limit is enforced.", file=sys.stderr)
+            progress("Conversation usage unknown. Check available space before reading.")
         text = select(result, count, min(args.read, window - (args.reserve if args.reserve is not None else window // 3)), validate)
         sys.stdout.write(text)
+        progress.done(f"Matching slices emitted: {len(result['matches'])}")
 
 
 if __name__ == "__main__":
     try:
         main()
+    except KeyboardInterrupt:
+        print("Spec Slices | Cancelled", file=sys.stderr)
+        sys.exit(130)
+    except URLError as error:
+        sys.exit(f"Spec Slices | Error | {error}. Check llama-server and SPEC_SLICES_URL.")
     except (ValueError, KeyError, OSError) as error:
-        sys.exit(f"Spec Slices: {error}")
+        sys.exit(f"Spec Slices | Error | {error}")

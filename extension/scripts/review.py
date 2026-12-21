@@ -48,7 +48,7 @@ def matches(key, pages, originals):
     return sorted(hits)
 
 
-def run(args, server, count, validate, api):
+def run(args, server, count, validate, api, progress):
     model, capacity = server
     if ROOT.resolve() != Path.cwd() / ROOT:
         raise ValueError("Unsafe cache")
@@ -85,6 +85,9 @@ def run(args, server, count, validate, api):
     if limit <= 0:
         raise ValueError("No available budget")
 
+    balance = "unknown" if available is None else f"{available:,} tokens"
+    progress(f"Context | Window {window:,} | Available {balance} | Page limit {limit:,}")
+
     def inputs():
         return [p for p in api.sources() if folder in p.parents or p.parts[0] == ".specify"]
 
@@ -94,8 +97,9 @@ def run(args, server, count, validate, api):
         overhead = max(count(label(dict(source=p, start=p.stat().st_size, end=p.stat().st_size)))
                        for p in inputs())
         result = api.generate(model, window, count, used, reserve, validate=validate,
-                              inputs=inputs, ceiling=max(1, limit - overhead))
+                              inputs=inputs, ceiling=max(1, limit - overhead), progress=progress)
         files = json.loads(Path(result["manifest"]).read_bytes())["files"]
+        progress("Checking page sizes and source integrity...")
         pages, ranges = [], {}
         for name, entry in files.items():
             first = len(pages) + 1
@@ -157,3 +161,17 @@ def run(args, server, count, validate, api):
         with tempfile.NamedTemporaryFile(dir=ROOT, delete=False) as marker:
             pass
         os.replace(marker.name, ROOT / f"{rid}.{args.page}.sent")
+
+    if args.review:
+        progress.done(f"Files: {len(ranges)} | Pages: {len(pages)} | Review ID: {rid}",
+                      "Use --map KEY --review-id ID to locate references.")
+    elif args.map is not None:
+        hits = response["pages"]
+        progress.done(f"Matching pages: {len(hits)}",
+                      "Use --page N --review-id ID to read a match." if hits
+                      else "Try another literal or inspect the file ranges.")
+    elif args.status:
+        progress.done(f"Emitted: {len(emitted)} | Remaining: {len(remaining)}")
+    else:
+        progress.done(f"Emitted page {args.page}/{len(pages)} | {page['source']}",
+                      "Use --status --review-id ID to check delivery.")
