@@ -1,5 +1,7 @@
 # Feature specification: Adaptive document slices
 
+**Author** · [Clayton Vieira Fraga Filho](https://github.com/claytonfraga)
+
 **Feature**: 001-adaptive-slices  
 **Status**: Approved scope, pending live client acceptance  
 **Created**: 2026-12-20

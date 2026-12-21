@@ -1,5 +1,7 @@
 # Preservation oracle for the analysis replay
 
+**Author** · [Clayton Vieira Fraga Filho](https://github.com/claytonfraga)
+
 Score each item only when all parts are explicit and backed by a document and
 a section, ID or line. No partial credit. Record correct subclaims separately.
 Review the set of retained items and unsupported claims before any total.

@@ -1,5 +1,7 @@
 # Live acceptance protocol
 
+**Author** · [Clayton Vieira Fraga Filho](https://github.com/claytonfraga)
+
 Use disposable copies of the same revision and a fixed model, server,
 window and test environment. Start a fresh session for each condition.
 Alternate the order of baseline and extension runs. Never send private

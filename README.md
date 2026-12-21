@@ -15,7 +15,7 @@ result remains correct. A smaller input alone does not establish equivalence.
 
 ## How it works
 
-Spec Slices 0.2.1 is an experimental GitHub Spec Kit extension. It keeps the original
+Spec Slices 0.2.2 is an experimental GitHub Spec Kit extension. It keeps the original
 Markdown files in place, writes smaller files at Markdown block boundaries and
 checks that joining them restores every byte. An index maps each part to the
 source path, byte range, digest and token count. Identical parts share storage.
@@ -40,7 +40,7 @@ From the root of a project initialized with Spec Kit, run one command and
 confirm the source when prompted.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.2.1/spec-slices-0.2.1.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.2.2/spec-slices-0.2.2.zip
 ```
 
 The release includes the Markdown parser and its dependencies. Use
@@ -166,3 +166,8 @@ sh tests/matrix.sh
 The matrix checks registration and removal for Codex, Claude Code,
 Antigravity and Pi configurations. Live agent behavior and end-to-end
 token savings require [paired acceptance tests](specs/001-adaptive-slices/acceptance.md).
+
+## Authorship and citation
+
+Spec Slices was created by [Clayton Vieira Fraga Filho](https://github.com/claytonfraga).
+Use the [citation metadata](CITATION.cff) to cite the software. When reporting an experiment, include the exact release or commit you tested.

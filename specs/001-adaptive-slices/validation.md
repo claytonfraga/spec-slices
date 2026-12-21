@@ -1,5 +1,7 @@
 # Validation record
 
+**Author** · [Clayton Vieira Fraga Filho](https://github.com/claytonfraga)
+
 Spec Kit 1.4.9, extension 0.1.0, 2026-12-20.
 
 - 38 unit tests passed, including late edits, malformed tokenizer output,

@@ -1,5 +1,7 @@
 # Paired measurements on the 10-document fixture
 
+**Author** · [Clayton Vieira Fraga Filho](https://github.com/claytonfraga)
+
 The primary question is whether access to smaller passages preserves the work
 product when a standard Spec Kit session has to compact its history.
 For the historical runs, experiment scripts selected the evidence.

@@ -1,5 +1,7 @@
 # Feature specification: Model-directed evidence review
 
+**Author** · [Clayton Vieira Fraga Filho](https://github.com/claytonfraga)
+
 **Status**: Experimental
 **Created**: 2026-12-21
 

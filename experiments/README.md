@@ -1,5 +1,7 @@
 # Full corpus experiment
 
+**Author** · [Clayton Vieira Fraga Filho](https://github.com/claytonfraga)
+
 New contributors can start with the [experiment guide](CONTRIBUTING.md).
 It includes a synthetic example, controls and a pull request template.
 

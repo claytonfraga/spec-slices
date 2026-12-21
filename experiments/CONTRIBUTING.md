@@ -1,5 +1,7 @@
 # Contributing an experiment
 
+**Author** · [Clayton Vieira Fraga Filho](https://github.com/claytonfraga)
+
 A useful experiment answers a question another contributor can check.
 Start with a prediction, name a result that would disprove it, and keep
 failures in the record. Small reproductions and independent replications

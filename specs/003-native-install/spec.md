@@ -1,5 +1,7 @@
 # Feature specification: Native installation
 
+**Author** · [Clayton Vieira Fraga Filho](https://github.com/claytonfraga)
+
 A user in an initialized workspace installs a public release through one
 Spec Kit command. The archive includes the Markdown parser and its licenses.
 Installation requires no clone, package manager or per-agent configuration.
