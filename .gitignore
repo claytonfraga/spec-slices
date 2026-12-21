@@ -1,0 +1,6 @@
+.agents/
+.specify/.spec-slices/
+.venv/
+__pycache__/
+*.pyc
+dist/

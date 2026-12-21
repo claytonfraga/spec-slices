@@ -1,0 +1,63 @@
+# Feature specification: Adaptive document slices
+
+**Feature**: 001-adaptive-slices  
+**Status**: Approved scope, pending live client acceptance  
+**Created**: 2026-12-20
+
+## User scenarios and testing
+
+### Story 1 — Preserve a specification (P1)
+
+A maintainer wants smaller files without maintaining a second specification.
+Given Markdown documents, when synchronization runs, then concatenating the
+ordered slices reproduces each source byte for byte. Editing an original and
+running again updates the index without rewriting the source.
+
+### Story 2 — Find the evidence for a task (P1)
+
+A developer needs a requirement and its exceptions in a limited context.
+Given a query and an explicit budget, when matching passages exceed that
+budget, then the reader refuses the whole selection. Missing context usage
+must remain visibly unknown. A literal match cannot certify completeness.
+
+### Story 3 — Use the normal workflow (P1)
+
+A team installs once. Given a supported workflow event, when the host
+executes the registered command, then the index is refreshed without the
+team having to request a split. Installation and actual execution are
+separate acceptance checks.
+
+## Requirements
+
+- FR-001: Scan Markdown under specs and shared memory, independently of project names, programming languages and clients. Exclude symbolic links.
+- FR-002: Preserve original bytes and paths. Protect fenced code, tables and nested list items. Flag indivisible blocks over target.
+- FR-003: Discover a single local model and its configured window. Respect lower client limits and record the observed model. Never assume a missing usage value is zero.
+- FR-004: Publish an ordered, verified index only after successful reconstruction. Reject changes detected during indexing.
+- FR-005: Provide literal lookup and bounded reading with source locations. Include every matching slice or refuse the selection. Report unknown usage explicitly.
+- FR-006: Register refresh through Spec Kit extension events. Keep host-specific code out of the extension.
+- FR-007: Keep source text on the local machine. Do not request generation. Exclude generated copies from version control.
+
+## Edge cases
+
+No documents, empty files, invalid encoding, unavailable or ambiguous model,
+zero remaining space, nested Markdown, concurrent edits, model switches,
+identical filenames in different features and missing matches.
+
+## Key entities
+
+A source has a path and a content digest. A slice is a byte range with a
+token count. An index maps each source to ordered slices for one model
+and budget. A selection contains the matching ranges and their origins.
+
+## Success criteria
+
+- SC-001: Exact reconstruction for every input. No newly failing acceptance tests.
+- SC-002: Install the same extension in Codex, Claude Code, Antigravity and Pi configurations. Confirm command registration separately from live execution.
+- SC-003: In paired live runs, reduce total input tokens per completed task while preserving every required rule and passing the same acceptance suite. Count prompts, history, tool results, navigation and retries. A smaller excerpt alone cannot establish this result.
+- SC-004: Evaluate improved answer quality as an independent hypothesis. A quality gain is not required for acceptance.
+
+## Assumptions
+
+The host is responsible for delivering events and reporting live usage.
+When either capability is absent, document the limitation. Existing mandatory
+workflow checks remain binding. No summarization or automatic rewriting.
