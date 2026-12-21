@@ -147,6 +147,26 @@ Markdown in `.specify/memory/`. The hook does not intercept other tools
 or relax mandatory workflow checks. When a full audit is required, the
 model must cover every relevant page and complete the prescribed checks.
 
+### Check coverage before implementation
+
+A review is a derived index. Keep the original Markdown files under version
+control. Each lookup validates the current source hashes. Deleting a source
+invalidates the review and can break native Spec Kit commands. Indexing a
+file does not by itself send its text to the model. The agent can still open
+original files directly.
+
+An emitted page means the CLI wrote it to standard output. The record
+does not tell you whether the agent read it twice, understood it, consulted
+another source directly, or missed a relevant decision.
+
+Before implementing, check the active workflow's required documents against
+the review menu. For example, a task may name an import feature while a
+separate research note mandates a particular parser without mentioning the
+task ID. An exact lookup can find the task and miss the decision. Read the
+required sources in bounded batches, record unresolved conflicts and revisit
+the evidence before choosing an implementation. Refresh the review after
+editing a source. Never infer that unread pages are irrelevant from a count.
+
 ### Budget and limits
 
 Use `--limit` with `--review` to set the per-page allowance. Supply

@@ -127,3 +127,18 @@ output tokens in total. The driver relayed model choices with tools disabled.
 This was one targeted test with two related outcomes on one page. It did
 not test spontaneous discovery, native hook execution or full equivalence.
 The earlier failures remain part of the acceptance record.
+
+## Field observation of partial coverage in 0.2.3
+
+In one user-directed planning session, the agent reported adequate coverage.
+The review receipts confirmed that the CLI had emitted nine distinct pages
+out of seventeen. An unrequested research page contained an explicit design
+decision. The proposed plan chose a different mechanism without reconciling
+that decision. Independent byte comparisons verified that all ten original
+documents were recoverable, including the omitted passage.
+
+This is a single observation without a paired control. Receipts describe
+distinct emitted pages only. Direct reads, repeated reads and what the model
+retained cannot be inferred from those receipts. The observation contradicts
+a claim of complete evidence coverage in that plan. It cannot establish a
+general error rate or attribute the omission to a particular component.
