@@ -14,11 +14,14 @@ documents to a different provider without authorization.
 4. For each completed task record total input tokens across calls, including
    cache hits, tools, navigation and retries. Track incomplete tasks and
    compare completion rates to avoid discarding failures.
-5. Require lower input per paired task, complete required-rule coverage,
-   no decline in completion and no new acceptance failures. If telemetry
-   is unavailable, record the outcome as unknown.
-6. Measure improved answer quality separately with blinded evaluation.
-   Do not infer a quality gain from smaller files.
+5. Compare the original workflow with native client compaction against
+   retrieval at the same effective window. Verify the compaction events and
+   record whether each one happened before or after the answer. Include a
+   full-window reference and an independent evidence oracle.
+6. Require preservation of all correct baseline decisions, no new critical
+   errors, full mandatory coverage and no regression in completion or acceptance.
+   Incomplete output is a failure, never an easy baseline to beat. Evaluate
+   decision-level preservation separately from text similarity and token cost.
 
-Status: pending live sessions. Unit tests, installation and local tokenization
-cannot substitute for this experiment.
+Status: the controlled replay is exploratory. Production acceptance requires
+unassisted retrieval and regression checks against real deliverables.

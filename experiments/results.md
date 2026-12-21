@@ -1,0 +1,96 @@
+# Paired measurements on the 10-document fixture
+
+The primary question is whether adaptive retrieval preserves the work
+product when a standard Spec Kit session has to compact its history.
+The table below diagnoses prompt construction only. A single observation
+per cell cannot establish a population effect or equivalence.
+
+Source revision 0e22d2e. Extension development revision 640e62e.
+Pi 1.10.0, local Qwen4-35B-A3B, one 65,536-token server slot.
+The first series used independent no-tool sessions, thinking off, configured
+output limit 2,048. Inputs include cached tokens. No per-token time claims.
+
+| Query | All input | Selected input | Direct file | All output | Selected output |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Filter plan | 29065 | 20633 | — | 517 | 1070 |
+| Counter plan | 29076 | 23374 | — | 643 | 837 |
+| Defined IDs | 28378 | 7263 | 7225 | 457 | 457 |
+| Task status | 28388 | 6286 | 6248 | 352 | 559 |
+| Cross-document review | 28425 | 28566 | — | 1284 | 1223 |
+
+All 17 ordered slices reconstructed all 10 Markdown files. Both inventory
+conditions found 49 declarations and classified 50 tasks correctly.
+The direct-file control recovered the IDs but included unexpected prose.
+The check accepts JSON with optional Markdown fences only. The semantic
+recovery after rejecting the format is a separate exploratory observation.
+The global review exposed conflicting counter definitions and test versions
+in both conditions. Both contained unsupported version claims.
+The direct-file controls show a 38-token overhead for slicing an entire
+document. Sending every slice of every file added 141 tokens.
+
+## Hook delivery
+
+Each probe started in a disposable snapshot with the original analysis
+template and stopped at a successful synchronization or eight tool results.
+Read access was limited to the test workspace. The only permitted terminal
+operation was the Python synchronization command. A later probe also allowed
+a prefix changing to the same test directory. No write was permitted to
+canonical sources. All source digests were unchanged.
+
+| Probe | Original description | Explicit command in description |
+| --- | ---: | ---: |
+| Unassisted, direct command | 0/3 | 1/3 |
+| Instructed to read hooks first | 0/1 | 1/1 |
+| Unassisted, same-directory prefix accepted | 0/2 | 1/2 |
+
+Success required a newly published index and successful tool execution.
+One early command with a valid directory prefix was blocked by the guard.
+The altered description was a temporary experimental condition. Neither
+configuration has demonstrated reliable unattended delivery.
+
+## Primary outcome: preservation under a smaller client window
+
+The server stayed at 65,536 tokens. A Pi 1.10.0 RPC profile constrained the
+client to each window. It retained 600 recent tokens and reserved 8,192
+tokens at 65,536 and 24,576 or 5,500 at 16,384. The configured maximum
+response was 3,072 tokens. The original analysis template was expanded
+after controlled evidence delivery. Tools were disabled. The full window
+also returned an unsolicited preliminary report during evidence staging.
+Only responses after the analysis command were assessed.
+
+| Window | Strategy | Native summaries | Final output tokens | Result | Strict items |
+| ---: | --- | ---: | ---: | --- | ---: |
+| 65536 | original | 0 | 1930 | correct before proceeding | 1/10 |
+| 24576 | original | 2 | 2 | no report | ineligible |
+| 24576 | experimental selection | 0 | 1590 | clarify | 1/10 |
+| 16384 | original | 3 | 1467 | proceed | 0/10 |
+| 16384 | experimental selection | 0 | 2011 | clarify | 1/10 |
+
+At 24,576 the first compaction was before the command. After a length
+stop the client compacted again and the retry returned only an acknowledgment.
+At 16,384 two compactions preceded the command and the third occurred
+while recovering the final answer. This report missed genuine blockers.
+
+The full-window review incorrectly counted 37 active FRs and nine cancelled
+tasks. Treat it as a comparison, not a ground truth. Item 7 alone passed
+all subchecks in each 1/10 result. The strict score is diagnostic. It
+cannot capture differences in the many partially correct findings.
+
+The external router refined its targets from 1024 to 256 and from 680 to
+85. It retained 8,308 and 4,635 evidence tokens respectively. Both
+selections included literal text from all ten files. Both recovered
+counter, test framework, JDBC and logging conflicts. They omitted the
+cancelled task rows T036 and T037, which the compacted 16,384 run had
+correctly identified. Neither recovered the missing scenario 14, which
+the original full-window analysis detected. Smaller-window selection
+also incorrectly suggested duplicating schema checks from T009.
+
+Two supplementary replays of the last summary alone produced reports
+of 1,787 and 2,065 output tokens at 24,576 and 16,384 respectively.
+Neither recovered the four-versus-two counter mismatch. These were fresh
+sessions, not replacements for the failed or misleading original outputs.
+
+**Decision: preservation is unproven.** Adoption requires complete
+evidence retrieval, no new errors and repeatable results. The current
+routing policy was supplied externally, the number of messages differed
+and the model was not tested on implementation or regression outcomes.

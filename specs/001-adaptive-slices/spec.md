@@ -8,7 +8,7 @@
 
 ### Story 1 — Preserve a specification (P1)
 
-A maintainer wants smaller files without maintaining a second specification.
+A maintainer needs the same decisions and correct deliverables when a smaller context window cannot hold the original Spec Kit workflow.
 Given Markdown documents, when synchronization runs, then concatenating the
 ordered slices reproduces each source byte for byte. Editing an original and
 running again updates the index without rewriting the source.
@@ -53,8 +53,9 @@ and budget. A selection contains the matching ranges and their origins.
 
 - SC-001: Exact reconstruction for every input. No newly failing acceptance tests.
 - SC-002: Install the same extension in Codex, Claude Code, Antigravity and Pi configurations. Confirm command registration separately from live execution.
-- SC-003: In paired live runs, reduce total input tokens per completed task while preserving every required rule and passing the same acceptance suite. Count prompts, history, tool results, navigation and retries. A smaller excerpt alone cannot establish this result.
-- SC-004: Evaluate improved answer quality as an independent hypothesis. A quality gain is not required for acceptance.
+- SC-003: Under each reduced window, preserve every correct decision and evidence item from the standard workflow with native client compaction. Require completion, all mandatory requirements, no new unsupported claims and no new acceptance failures. Compare both conditions to the full-window baseline and source evidence. A broken baseline is inconclusive.
+- SC-004: Record tokens, tool calls, compactions and retries as diagnostics. A token reduction is neither necessary nor sufficient for acceptance.
+- SC-005: Adapt to the effective model window and available budget. Keep sources intact and retrieve slices when needed. Report failure if evidence cannot be supplied safely.
 
 ## Assumptions
 

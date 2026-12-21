@@ -9,6 +9,10 @@ context window. Splitting a file helps only when the agent can leave unrelated
 parts unopened. A short excerpt can still lead to a wrong decision if it omits
 the exception.
 
+The goal is to preserve the decisions and deliverables of a standard Spec Kit
+run when the available context shrinks. Fewer tokens are useful only if the
+result remains correct. A smaller input alone does not establish equivalence.
+
 ## How it works
 
 Spec Slices is an experimental GitHub Spec Kit extension. It keeps the original

@@ -11,3 +11,6 @@
 - [x] T004 [US3] Register synchronization hooks and verify installation across four configurations (FR-006).
 - [x] T005 [US3] Document installation, normal operation, limits and acceptance protocol.
 - [ ] T006 [US3] Verify live hook execution and paired task outcomes across real clients (SC-002, SC-003).
+- [x] T007 [US2] Compare controlled analysis reports after native compaction and experimental evidence selection at two reduced windows.
+- [ ] T008 [US2] Require a second lookup for unresolved evidence before declaring coverage gaps. Preserve cancellation rows and their references.
+- [ ] T009 [US3] Verify repeated event delivery and paired decisions with matched turns and independent acceptance checks.

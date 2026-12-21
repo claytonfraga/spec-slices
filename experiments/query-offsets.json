@@ -1,0 +1,172 @@
+{
+  ".specify/memory/constitution.md": {
+    "sha256": "1e6012576cff19adfba7d87bcc4d858a3cfcafa93d38dfb5659c5b1120e6a31c",
+    "ranges": [
+      [
+        5853,
+        5860
+      ],
+      [
+        5224,
+        5233
+      ]
+    ]
+  },
+  "specs/001-gestao-usuarios/checklists/requirements.md": {
+    "sha256": "fe5ce94af167cea9c48efd2240c1592cf126c7d62ec6859a7f114532ea07f3a0",
+    "ranges": [
+      [
+        1741,
+        1747
+      ]
+    ]
+  },
+  "specs/001-gestao-usuarios/contracts/api-rest.md": {
+    "sha256": "027afdd588310c3d15cd54c4a3531d41481bc352cf919cc71bd7f35b5e03cd74",
+    "ranges": [
+      [
+        1831,
+        1851
+      ],
+      [
+        3550,
+        3554
+      ]
+    ]
+  },
+  "specs/001-gestao-usuarios/contracts/log-formatos.md": {
+    "sha256": "29ee385a9937bf1dfdc7cc6b8ed9a399add630b26144a8dfb4d38877826cafd1",
+    "ranges": [
+      [
+        328,
+        334
+      ]
+    ]
+  },
+  "specs/001-gestao-usuarios/plan.md": {
+    "sha256": "d5c9b548646120f1688545982dbc86c8456141441b37940e4c522b14ec189491",
+    "ranges": [
+      [
+        1308,
+        1315
+      ]
+    ]
+  },
+  "specs/001-gestao-usuarios/quickstart.md": {
+    "sha256": "16df6c14052b69e9e65369f430fa9b3444b084dfcffca1eb11bcfdb5580584dd",
+    "ranges": [
+      [
+        917,
+        946
+      ]
+    ]
+  },
+  "specs/001-gestao-usuarios/research.md": {
+    "sha256": "ab105abc7d705fc76cae6c9c2efca86b2acabc83fc08b8ef850792daa5e8bd16",
+    "ranges": [
+      [
+        4675,
+        4682
+      ],
+      [
+        3594,
+        3608
+      ]
+    ]
+  },
+  "specs/001-gestao-usuarios/spec.md": {
+    "sha256": "6937a883664ae7d14bd7a92d1a9f7843f54d832240650d2afa19dddd3dc06aa5",
+    "ranges": [
+      [
+        13429,
+        13437
+      ],
+      [
+        14508,
+        14516
+      ],
+      [
+        15252,
+        15260
+      ],
+      [
+        15529,
+        15537
+      ],
+      [
+        16485,
+        16493
+      ],
+      [
+        17705,
+        17713
+      ],
+      [
+        19446,
+        19454
+      ],
+      [
+        24220,
+        24228
+      ],
+      [
+        10870,
+        10873
+      ]
+    ]
+  },
+  "specs/001-gestao-usuarios/tasks.md": {
+    "sha256": "a496f68431e4f55f1db1517b639c56a1ed35cf92f316c844baf4419472fb636f",
+    "ranges": [
+      [
+        1635,
+        1640
+      ],
+      [
+        2517,
+        2522
+      ],
+      [
+        4360,
+        4365
+      ],
+      [
+        8564,
+        8569
+      ],
+      [
+        10708,
+        10713
+      ],
+      [
+        15080,
+        15085
+      ],
+      [
+        7090,
+        7095
+      ],
+      [
+        16396,
+        16401
+      ],
+      [
+        326,
+        333
+      ]
+    ]
+  },
+  "specs/001-gestao-usuarios/data-model.md": {
+    "sha256": "b658c5187c0c308d9775c8721aa8d1b34c4822ba3fe593bf95d97d9ce954d850",
+    "ranges": [
+      [
+        1974,
+        1995
+      ],
+      [
+        2474,
+        2488
+      ]
+    ]
+  }
+}
