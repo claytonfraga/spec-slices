@@ -1,0 +1,55 @@
+{
+  "turns": [
+    {
+      "action": {
+        "queries": [
+          "T036",
+          "T037"
+        ]
+      },
+      "input": 853,
+      "output": 29,
+      "stop": "stop",
+      "hits": {
+        "T036": [
+          36
+        ],
+        "T037": [
+          36
+        ]
+      }
+    },
+    {
+      "action": {
+        "page": 36
+      },
+      "input": 878,
+      "output": 7,
+      "stop": "stop"
+    },
+    {
+      "action": {
+        "statuses": {
+          "T036": "cancelled",
+          "T037": "cancelled"
+        }
+      },
+      "input": 1497,
+      "output": 18,
+      "stop": "stop"
+    }
+  ],
+  "pages": 47,
+  "input": 3228,
+  "output": 54,
+  "scores": {
+    "T036": {
+      "correct": true,
+      "evidence_seen": true
+    },
+    "T037": {
+      "correct": true,
+      "evidence_seen": true
+    }
+  }
+}

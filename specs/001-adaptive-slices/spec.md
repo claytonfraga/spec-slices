@@ -20,6 +20,11 @@ Given a query and an explicit budget, when matching passages exceed that
 budget, then the reader refuses the whole selection. Missing context usage
 must remain visibly unknown. A literal match cannot certify completeness.
 
+For a paged review, the model chooses what to read from the feature menu,
+locates references and checks further pages when evidence is incomplete.
+The extension supplies locations and original text. Responsibility for
+relevance, interpretation and mandatory coverage stays with the model.
+
 ### Story 3 — Use the normal workflow (P1)
 
 A team installs once. Given a supported workflow event, when the host
@@ -55,7 +60,7 @@ and budget. A selection contains the matching ranges and their origins.
 - SC-002: Install the same extension in Codex, Claude Code, Antigravity and Pi configurations. Confirm command registration separately from live execution.
 - SC-003: Under each reduced window, preserve every correct decision and evidence item from the standard workflow with native client compaction. Require completion, all mandatory requirements, no new unsupported claims and no new acceptance failures. Compare both conditions to the full-window baseline and source evidence. A broken baseline is inconclusive.
 - SC-004: Record tokens, tool calls, compactions and retries as diagnostics. A token reduction is neither necessary nor sufficient for acceptance.
-- SC-005: Adapt to the effective model window and available budget. Keep sources intact and retrieve slices when needed. Report failure if evidence cannot be supplied safely.
+- SC-005: Adapt to the effective model window and available budget. Keep sources intact and deliver the slices requested by the model. Report failure if evidence cannot be supplied safely.
 
 ## Assumptions
 

@@ -15,10 +15,17 @@ result remains correct. A smaller input alone does not establish equivalence.
 
 ## How it works
 
-Spec Slices is an experimental GitHub Spec Kit extension. It keeps the original
+Spec Slices 0.2.0 is an experimental GitHub Spec Kit extension. It keeps the original
 Markdown files in place, writes smaller files at Markdown block boundaries and
 checks that joining them restores every byte. An index maps each part to the
 source path, byte range, digest and token count. Identical parts share storage.
+
+**The model decides what to read.** The extension presents a menu of source
+ranges, maps literal references to pages and returns the original text of a
+requested page. A model reviewing a rule about account removal might follow
+its identifier to a contract, then check the plan for an exception about
+retained records. The extension cannot infer that relationship. The model
+must follow the evidence and reconcile conflicting instructions.
 
 The extension uses standard Spec Kit commands and hooks. It has no dependency
 on a particular coding agent, project vocabulary or programming language.
@@ -36,7 +43,7 @@ already have the repository, point SRC to that checkout and skip the clone.
 
 ```sh
 SRC="$HOME/projetos/spec-slices"
-git clone git@github.com:claytonfraga/spec-slices.git "$SRC"
+git clone --branch v0.2.0 git@github.com:claytonfraga/spec-slices.git "$SRC"
 python3 -m venv "$SRC/.venv"
 . "$SRC/.venv/bin/activate"
 python3 -m pip install -r "$SRC/extension/requirements.txt"
@@ -49,6 +56,11 @@ Change the port to match your server. Launch or restart the agent with this
 Python environment and URL available to its shell. The repository contains
 its own development specification. Install the **extension/** directory only.
 
+Alternatively, download the [private release archive](https://github.com/claytonfraga/spec-slices/releases/tag/v0.2.0)
+named `spec-slices-0.2.0.zip`. Extract it into `$SRC/extension` and follow
+the same steps starting with virtual environment creation. The manifest
+must be directly inside the directory passed to `--dev`.
+
 ## Use your usual Spec Kit workflow
 
 Continue with your normal Spec Kit commands. Installation registers
@@ -56,41 +68,87 @@ Continue with your normal Spec Kit commands. Installation registers
 tasks, constitution and implement, and before analyze and implement.
 The agent must execute the hook instructions. Check for a refreshed
 `.specify/.spec-slices/current` after a document change. A printed hook
-announcement alone cannot confirm execution.
+announcement alone cannot confirm execution. For example, after generating
+tasks, look for a JSON menu containing the model ID, window and page
+ranges for the new tasks file. An available value of `null` means that
+the client did not supply conversation usage. After an edit, get a fresh
+review ID. Each ID has its own delivery record.
 
-The extension scans Markdown under specs/ and .specify/memory/. It does not
-override required full-document reads or intercept other tools. If your
-client skips hooks, run the first command below explicitly in your workflow.
+The review menu covers the active feature under `specs/` and shared
+Markdown in `.specify/memory/`. The hook does not intercept other tools
+or relax mandatory workflow checks. When a full audit is required, the
+model must cover every relevant page and complete the prescribed checks.
+
+## Inspect a review manually
+
+If the client skips the hook, run the inventory command from the target
+project root. This also lets you inspect the menu the model receives.
 
 ```sh
 SLICES=.specify/extensions/spec-slices/scripts/slices.py
-python3 "$SLICES"
-python3 "$SLICES" --find FR-001
-python3 "$SLICES" --find FR-001 --read 1800
+python3 "$SLICES" --review
 ```
 
-Replace FR-001 with a literal identifier in your project. The first command
-refreshes the index. The second lists matches. The third returns all matching
-parts with source labels, or refuses the selection if it exceeds 1,800 tokens.
-Each command refreshes the index. Check the governing rules, exceptions and
-dependencies separately. A literal search cannot establish complete coverage.
-
-If the client exposes reliable values, pass them for the current call.
+The JSON menu gives the review ID, file ranges and page numbers. If several
+features exist, specify the directory name under `specs/`. For example,
+the following request highlights FR-001 while keeping the entire feature
+menu visible. Replace the feature and identifier with your own values.
 
 ```sh
-python3 "$SLICES" --window 32768 --used 20000 --reserve 8192 --find FR-001 --read 1800
+python3 "$SLICES" --review --feature 001-adaptive-slices --focus FR-001 --limit 1800
 ```
 
-Here the remaining budget is 4,576 tokens. The explicit 1,800-token limit
-still applies. With unknown usage, a successful read cannot certify that
-the conversation will fit. The limit covers returned text, including labels,
-and excludes host formatting. Use --model to require a specific server ID.
+Copy the review ID from the chosen menu. Use the page numbers from that
+same review. The examples below use shell variables to make both inputs
+explicit.
 
-By default the divider reserves one third of capacity and targets one
-sixteenth of the remainder per part. A known balance of at least 128 tokens
-can lower that target. Smaller balances leave the layout intact for later
-reads. Tables, code blocks and complete list items can exceed the target.
-The reader still enforces its limit.
+```sh
+REVIEW_ID='replace-with-the-returned-review-id'
+python3 "$SLICES" --map FR-001 --review-id "$REVIEW_ID"
+python3 "$SLICES" --map "mandatory coverage" --review-id "$REVIEW_ID"
+PAGE='replace-with-a-page-number-from-the-menu'
+python3 "$SLICES" --page "$PAGE" --review-id "$REVIEW_ID"
+python3 "$SLICES" --status --review-id "$REVIEW_ID"
+```
+
+- `--map` locates identifiers or single-line literal text. If wording
+  differs, try another term and inspect related sections. A search miss
+  cannot establish that a rule is absent.
+- `--page` returns one exact page. The model chooses what to read next.
+  Check preambles, exceptions, cancellations and cross-file references.
+- `--status` lists pages emitted and remaining for the review. Delivery
+  does not prove that the model understood or applied a rule.
+
+Keep the same configured model and server during a review. Request a new
+menu if sources or settings change. Resolve errors before relying on a
+partial review. Older scripts can still use `--find KEY` and
+`--find KEY --read LIMIT` for standalone literal selection.
+
+### Budget and limits
+
+Use `--limit` with `--review` to set the per-page allowance. Supply
+current usage only when the client can report it reliably.
+
+```sh
+python3 "$SLICES" --review --window 32768 --used 20000 --reserve 8192 --limit 1800
+```
+
+The example leaves 4,576 tokens at inventory time. Each page has a target
+limit of 1,800 tokens including source labels. Agent formatting, tool
+results and later messages consume additional space. Recheck the budget
+as the conversation grows. Pass an updated `--used N` on each page request when available. If usage is unknown, a successful read cannot
+guarantee that the conversation will fit. Use `--model` to require a
+specific server ID. If an indivisible block cannot fit, resolve the budget
+constraint before continuing.
+
+## What the release tests establish
+
+The [experiment record](experiments/results.md) covers ten documents.
+Every original byte was recovered at both tested window limits. In a
+separate targeted trial the model chose one page and correctly identified
+two cancelled tasks. It was explicitly asked about those tasks. Whether
+a full review preserves all correct decisions made by an unmodified
+Spec Kit run with context compaction remains open.
 
 ## Verify or remove
 

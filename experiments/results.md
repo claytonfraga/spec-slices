@@ -1,8 +1,10 @@
 # Paired measurements on the 10-document fixture
 
-The primary question is whether adaptive retrieval preserves the work
+The primary question is whether access to smaller passages preserves the work
 product when a standard Spec Kit session has to compact its history.
-The table below diagnoses prompt construction only. A single observation
+For the historical runs, experiment scripts selected the evidence.
+No result below demonstrates that a model using the 0.2.0 review menu
+would independently select those pages. The table below diagnoses prompt construction only. A single observation
 per cell cannot establish a population effect or equivalence.
 
 Source revision 0e22d2e. Extension development revision 640e62e.
@@ -45,7 +47,7 @@ canonical sources. All source digests were unchanged.
 
 Success required a newly published index and successful tool execution.
 One early command with a valid directory prefix was blocked by the guard.
-The altered description was a temporary experimental condition. Neither
+The explicit description was an experimental condition in these probes. Version 0.2.0 now names the review command in the hook descriptions. Neither
 configuration has demonstrated reliable unattended delivery.
 
 ## Primary outcome: preservation under a smaller client window
@@ -94,3 +96,32 @@ sessions, not replacements for the failed or misleading original outputs.
 evidence retrieval, no new errors and repeatable results. The current
 routing policy was supplied externally, the number of messages differed
 and the model was not tested on implementation or regression outcomes.
+
+## Version 0.2.0. Evidence delivery and a targeted navigation pilot
+
+We tested two different predictions on the same ten documents. First, asking
+for all pages should recover all 102,607 original bytes and each declaration
+and task row. A single mismatch, oversized response or missing cancellation
+would refute that prediction. The server reported Qwen4-35B-A3B and 65,536
+tokens. The smaller windows are client caps. The supplied usage of 5,400
+tokens is a controlled input. It is not measured chat history.
+
+| Window | Reserve | Page allowance | Pages | Largest page | Total labelled tokens | Declarations | Tasks | Cancellations |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 16,384 | 5,500 | 5,484 | 47 | 706 | 28,910 | 49/49 | 50/50 | 4/4 |
+| 24,576 | 8,192 | 10,984 | 33 | 1,052 | 28,543 | 49/49 | 50/50 | 4/4 |
+
+Both byte comparisons passed. Each page fits separately. An exhaustive
+replay exceeds either window in aggregate. This checks transport and cannot
+establish that a single model interaction preserved all findings.
+
+Second, we asked the model specifically about T036 and T037, two known
+omissions. The model requested both literals, chose page 36 of 47 and
+classified both as cancelled. We checked that both original lines appeared
+in the returned evidence. The first response included a preface. We adapted
+the parser to accept a single fenced JSON object and resumed with that
+recorded response. The three isolated Pi calls used 3,228 input and 54
+output tokens in total. The driver relayed model choices with tools disabled.
+This was one targeted test with two related outcomes on one page. It did
+not test spontaneous discovery, native hook execution or full equivalence.
+The earlier failures remain part of the acceptance record.

@@ -15,7 +15,7 @@ documents to a different provider without authorization.
    cache hits, tools, navigation and retries. Track incomplete tasks and
    compare completion rates to avoid discarding failures.
 5. Compare the original workflow with native client compaction against
-   retrieval at the same effective window. Verify the compaction events and
+   model-directed page requests at the same effective window. Verify the compaction events and
    record whether each one happened before or after the answer. Include a
    full-window reference and an independent evidence oracle.
 6. Require preservation of all correct baseline decisions, no new critical
@@ -24,4 +24,8 @@ documents to a different provider without authorization.
    decision-level preservation separately from text similarity and token cost.
 
 Status: the controlled replay is exploratory. Production acceptance requires
-unassisted retrieval and regression checks against real deliverables.
+a model choosing its own pages without benchmark keys, plus regression
+checks against real deliverables. Capture menu requests, lookups, page
+requests and follow-up decisions. Compare emitted pages with the model's
+claims and an independent oracle. Delivery alone earns no credit for
+understanding.

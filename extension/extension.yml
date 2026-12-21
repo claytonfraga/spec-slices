@@ -2,7 +2,7 @@ schema_version: "1.0"
 extension:
   id: spec-slices
   name: Spec Slices
-  version: "0.1.0"
+  version: "0.2.0"
   description: Lossless, model-aware Markdown slices for local Spec Kit workflows
   author: Spec Slices contributors
 requires:
@@ -16,32 +16,32 @@ hooks:
   after_specify:
     command: speckit.spec-slices.sync
     optional: false
-    description: Refresh Markdown slices
+    description: Run python3 .specify/extensions/spec-slices/scripts/slices.py --review
   after_plan:
     command: speckit.spec-slices.sync
     optional: false
-    description: Refresh Markdown slices
+    description: Run python3 .specify/extensions/spec-slices/scripts/slices.py --review
   after_tasks:
     command: speckit.spec-slices.sync
     optional: false
-    description: Refresh Markdown slices
+    description: Run python3 .specify/extensions/spec-slices/scripts/slices.py --review
   before_implement:
     command: speckit.spec-slices.sync
     optional: false
-    description: Refresh Markdown slices
+    description: Run python3 .specify/extensions/spec-slices/scripts/slices.py --review
   before_analyze:
     command: speckit.spec-slices.sync
     optional: false
-    description: Refresh Markdown slices
+    description: Run python3 .specify/extensions/spec-slices/scripts/slices.py --review
   after_clarify:
     command: speckit.spec-slices.sync
     optional: false
-    description: Refresh Markdown slices
+    description: Run python3 .specify/extensions/spec-slices/scripts/slices.py --review
   after_implement:
     command: speckit.spec-slices.sync
     optional: false
-    description: Refresh Markdown slices
+    description: Run python3 .specify/extensions/spec-slices/scripts/slices.py --review
   after_constitution:
     command: speckit.spec-slices.sync
     optional: false
-    description: Refresh Markdown slices
+    description: Run python3 .specify/extensions/spec-slices/scripts/slices.py --review

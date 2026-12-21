@@ -95,7 +95,7 @@ def sources():
             yield path
 
 
-def generate(model, window, count, used=None, reserve=None, query=None, validate=None):
+def generate(model, window, count, used=None, reserve=None, query=None, validate=None, inputs=sources, ceiling=None):
     if window <= 0 or used is not None and used < 0:
         raise ValueError("Invalid window or usage")
     reserve = reserve if reserve is not None else window // 3
@@ -105,6 +105,8 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
     cap = max(1, (window - reserve) // 16)
     if budget and budget >= 128:
         cap = min(cap, budget)
+    if ceiling is not None:
+        cap = min(cap, ceiling)
     root = Path(".specify/.spec-slices")
     if root.resolve() != Path.cwd() / root:
         raise ValueError("Unsafe output directory")
@@ -122,7 +124,7 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
     manifest = dict(model=model, window=window, used=used, reserve=reserve,
                     available=budget, cap=cap, files={})
     matches = []
-    for path in sources():
+    for path in inputs():
         raw = path.read_bytes()
         sizes = {}
         def measure(block):
@@ -151,7 +153,7 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
         manifest["files"][str(path)] = dict(sha256=digest(raw), parts=parts)
     if validate:
         validate()
-    if {str(p): digest(p.read_bytes()) for p in sources()} != {
+    if {str(p): digest(p.read_bytes()) for p in inputs()} != {
             k: v["sha256"] for k, v in manifest["files"].items()}:
         raise ValueError("Inputs changed, retry")
     payload = json.dumps(manifest, ensure_ascii=False, indent=2).encode()
@@ -207,7 +209,25 @@ def main():
     parser.add_argument("--reserve", type=int, default=os.getenv("SPEC_SLICES_RESERVE"))
     parser.add_argument("--find")
     parser.add_argument("--read", type=int, metavar="MAX_TOKENS")
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--review", action="store_true")
+    actions.add_argument("--page", type=int)
+    actions.add_argument("--map")
+    actions.add_argument("--status", action="store_true")
+    parser.add_argument("--feature")
+    parser.add_argument("--focus")
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--review-id")
     args = parser.parse_args()
+    lookup = args.page is not None or args.map is not None or args.status
+    if lookup != (args.review_id is not None):
+        parser.error("Use --review-id with --page, --map or --status")
+    if not args.review and (args.feature is not None or args.focus is not None):
+        parser.error("--feature and --focus require --review")
+    if (lookup or args.review) and args.find is not None:
+        parser.error("Use --map for reviews")
+    if args.limit is not None and not (lookup or args.review):
+        parser.error("--limit requires a review")
     if args.read is not None and not args.find:
         parser.error("--read requires --find")
     if args.find and len(args.find.splitlines()) != 1:
@@ -220,6 +240,12 @@ def main():
         new_model, new_window, _ = endpoint(args.url, model)
         if (new_model, new_window) != initial:
             raise ValueError("Model or window changed")
+    if lookup or args.review:
+        if __package__:
+            from . import review
+        else:
+            import review
+        return review.run(args, initial, count, validate, sys.modules[__name__])
     result = generate(model, window, count, args.used, args.reserve, args.find, validate)
     if args.read is None:
         print(json.dumps(result))

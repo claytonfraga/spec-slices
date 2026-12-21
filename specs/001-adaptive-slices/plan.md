@@ -14,3 +14,8 @@ a selection. Fail visibly if a prerequisite is unavailable.
 Test the core with deterministic counters, the CLI with a local HTTP fixture,
 and installation with four Spec Kit integrations. Keep live client acceptance
 separate. No platform-specific hooks or remote model traffic.
+
+The [model-directed review](../002-evidence-review/spec.md) adds a menu,
+reference lookup and page delivery. The model chooses queries, follows
+implicit dependencies and evaluates the evidence. Delivery status records
+which pages were emitted. It cannot certify interpretation or correctness.

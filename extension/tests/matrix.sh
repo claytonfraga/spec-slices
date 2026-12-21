@@ -2,6 +2,7 @@
 set -eu
 src=$(cd "$(dirname "$0")/.." && pwd)
 cd "$(mktemp -d)"
+invocation='python3 .specify/extensions/spec-slices/scripts/slices.py --review'
 for name in codex claude agy pi; do
   specify init "$name" --integration "$name" --ignore-agent-tools --non-interactive > "$name.log"
   (
@@ -9,13 +10,26 @@ for name in codex claude agy pi; do
     specify extension add --dev "$src"
     grep -q spec-slices .specify/extensions/.registry
     for hook in after_specify after_plan after_tasks before_implement before_analyze after_clarify after_implement after_constitution; do
-      grep -A4 "^  $hook:" .specify/extensions.yml | grep -q 'command: speckit.spec-slices.sync'
+      entry=$(grep -A7 "^  $hook:" .specify/extensions.yml)
+      printf '%s\n' "$entry" | grep -Fq 'command: speckit.spec-slices.sync'
+      printf '%s\n' "$entry" | grep -Fq 'optional: false'
+      printf '%s\n' "$entry" | grep -Fq "$invocation"
     done
     test -f .specify/extensions/spec-slices/scripts/slices.py
-    entry=$(find . -not -path './.specify/*' -iname '*spec-slices*' | head -1)
-    test -n "$entry"
+    case "$name" in
+      pi) command=.pi/prompts/speckit.spec-slices.sync.md ;;
+      claude) command=.claude/skills/speckit-spec-slices-sync/SKILL.md ;;
+      *) command=.agents/skills/speckit-spec-slices-sync/SKILL.md ;;
+    esac
+    grep -Fq "$invocation" "$command"
+    grep -Fq -- '--page N --review-id ID' "$command"
     specify extension remove spec-slices --force
-    test ! -e "$entry"
-    echo "$name: registered eight hooks and removed $entry"
+    test ! -e "$command"
+    test ! -e .specify/extensions/spec-slices
+    if test -f .specify/extensions.yml && grep -Fq speckit.spec-slices.sync .specify/extensions.yml; then
+      echo "Stale hook for $name" >&2
+      exit 1
+    fi
+    echo "$name: registered eight mandatory hooks and removed $command"
   )
 done

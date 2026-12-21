@@ -1,6 +1,10 @@
 # Full corpus experiment
 
 The paired runs test prompt construction separately from hook delivery.
+The historical replay gives the model evidence chosen by an external
+experiment script. It does not exercise the model-directed review in 0.2.0.
+In a live review the model chooses pages from the menu, maps literal
+references, reads the text and decides what else to inspect.
 No source documents, credentials or transcripts belong in Git. Work with
 authorized local copies only, under the ignored .validation/ directory.
 
@@ -42,8 +46,7 @@ are optional pilot transcripts. The pilot used explicit literal keys and
 retained the full constitution, application configuration and backend POM.
 
 Do not extrapolate a reduction in a single prompt to a full workflow. The
-benchmark supplies relevant document names externally. It measures neither
-automatic retrieval nor coding success. See results.md for the observed limits.
+benchmark supplies relevant document names externally. It cannot measure how a model chooses pages or how well it implements a task. See results.md for the observed limits.
 
 ## Preservation replay
 
@@ -69,8 +72,9 @@ The query dictionary is an input to the experiment. It is not learned from
 test outputs. The router re-splits the installed extension's files using
 the same splitter and a decreasing target until all selected evidence fits.
 The original byte ranges are concatenated with source labels and offsets.
-This external controller is experimental. Automatic query discovery and
-full workflow equivalence remain open requirements.
+The external controller belongs only to this benchmark. The extension
+does not choose queries or infer dependencies. Test full workflow
+equivalence with the model choosing its own follow-up reads.
 
 With the authorized fixture in base/, restore_queries.py rebuilds keys.json
 using byte ranges and refuses different source digests. No source text is
@@ -78,3 +82,11 @@ stored in the mapping. Run this before route.py if keys.json is absent.
 For supplementary replays use preserve.py summary 24576 and summary 16384
 after the original logs exist. The final summary is supplied without
 retained dialogue. Keep this outcome separate from native retries.
+
+For the 0.2.0 replay, install the extension into the isolated slices workspace.
+Run coverage.py from .validation/live with SPEC_SLICES_URL set and the two
+earlier selected-*.json control files present. It compares all returned pages
+with base/ and reads no generated answers. navigation.py uses the isolated
+agent profile and local endpoint on port 18080. It creates navigation/ for a
+single run. Use --resume only for the same recorded prompts. Private source
+documents and raw model transcripts stay outside version control.
