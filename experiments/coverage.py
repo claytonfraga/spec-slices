@@ -62,7 +62,7 @@ def review(window, reserve, limit):
              str(reserve), "--used", str(USED), "--limit", str(limit), *flags],
             cwd=WORKSPACE, env={**os.environ, "TMPDIR": str(ROOT), "PYTHONDONTWRITEBYTECODE": "1"})
 
-    index = json.loads(run("--review"))
+    index = json.loads(run("--review", "--keep-originals"))
     pages = index["pages"]
     require(type(pages) is int and pages > 0, "Expected a nonempty review")
     return [run("--page", str(number), "--review-id", index["review_id"])

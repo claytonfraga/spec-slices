@@ -118,8 +118,8 @@ class ReviewCLI(unittest.TestCase):
 
     def test_labels_budget_and_byte_coverage(self):
         limit = 170
-        menu = self.start("--limit", limit)
         originals = {str(p): p.read_bytes() for p in (self.tasks, self.memory)}
+        menu = self.start("--limit", limit)
         recovered = {p: b"" for p in originals}
         for number in range(1, menu["pages"] + 1):
             page = self.invoke("--page", number, *self.ref).encode()

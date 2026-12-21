@@ -142,3 +142,37 @@ distinct emitted pages only. Direct reads, repeated reads and what the model
 retained cannot be inferred from those receipts. The observation contradicts
 a claim of complete evidence coverage in that plan. It cannot establish a
 general error rate or attribute the omission to a particular component.
+
+## Version 0.3.0. Physical indexes and offline recovery
+
+We tested whether replacing a source with an index preserves the original
+bytes and leaves a recoverable checkout. The ten-document snapshot contained
+102,607 bytes. We ran the local Qwen4-35B-A3B tokenizer with a reported
+capacity of 65,536 tokens, fixed usage of 5,400 and three client profiles.
+Each run used a separate temporary copy. Counts below sum independently
+tokenized file contents. They exclude chat framing, tool output and any
+subsequent page reads.
+
+| Window | Reserve | Divided files | Editable parts | All pages | Tokens in divided files before | Tokens in their indexes | Tokens at all ten original paths after |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 65,536 | 18,432 | 4 | 9 | 15 | 21,566 | 572 | 6,700 |
+| 24,576 | 8,192 | 8 | 31 | 33 | 26,605 | 1,503 | 2,592 |
+| 16,384 | 5,500 | 8 | 45 | 47 | 26,605 | 1,842 | 2,931 |
+
+Initially all ten paths held 27,694 tokens. The page count includes
+unchanged single-page documents. More parts added navigation overhead
+at the smaller limit. Each run verified the relative links, exact page
+reconstruction, literal lookup, delivery status, unchanged repeat review
+and offline restoration of all ten source hashes. The offline harness
+rejected socket activity. The first harness attempt lacked the scripts
+directory on its module search path. We fixed that setup before measuring.
+
+In a separate Pi workspace we invoked the sync and restore prompts with
+the default budget. Pi executed both shell commands. Restored files matched
+the source copy. The test guard blocked an additional shell status probe.
+In a separate Git clone without a review cache, restoration with the CLI
+recovered all 50 task rows. Spec Kit's prerequisite check passed when
+the fixture's feature directory was supplied explicitly.
+
+These tests establish document recovery for the tested cases. They do not
+measure end-to-end answer quality or the cost of a complete conversation.

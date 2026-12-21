@@ -11,9 +11,10 @@
 ### Story 1 — Preserve a specification (P1)
 
 A maintainer needs the same decisions and correct deliverables when a smaller context window cannot hold the original Spec Kit workflow.
-Given Markdown documents, when synchronization runs, then concatenating the
-ordered slices reproduces each source byte for byte. Editing an original and
-running again updates the index without rewriting the source.
+In version 0.3.0, a review replaces each multi-page document with a generated
+Markdown index at the same path. The ordered parts reproduce the original
+bytes and become the editable source. After editing a part, run another
+review. Single-page documents remain intact. Never edit a generated index.
 
 ### Story 2 — Find the evidence for a task (P1)
 
@@ -37,12 +38,14 @@ separate acceptance checks.
 ## Requirements
 
 - FR-001: Scan Markdown under specs and shared memory, independently of project names, programming languages and clients. Exclude symbolic links.
-- FR-002: Preserve original bytes and paths. Protect fenced code, tables and nested list items. Flag indivisible blocks over target.
+- FR-002: Keep source bytes recoverable and original paths navigable. Protect fenced code, tables and nested list items. Flag indivisible blocks over target.
 - FR-003: Discover a single local model and its configured window. Respect lower client limits and record the observed model. Never assume a missing usage value is zero.
 - FR-004: Publish an ordered, verified index only after successful reconstruction. Reject changes detected during indexing.
 - FR-005: Provide literal lookup and bounded reading with source locations. Include every matching slice or refuse the selection. Report unknown usage explicitly.
 - FR-006: Register refresh through Spec Kit extension events. Keep host-specific code out of the extension.
-- FR-007: Keep source text on the local machine. Do not request generation. Exclude generated copies from version control.
+- FR-007: Keep source text on the local machine. Do not request generation. Track the navigation indexes and their adjacent source parts together. Exclude local review caches from version control.
+- FR-008: Restore all indexed documents from current parts offline before native parsing or removal. Remove generated parts after restoration.
+- FR-009: Support compatibility reviews on intact sources with --review --keep-originals.
 
 ## Edge cases
 
@@ -68,4 +71,4 @@ and budget. A selection contains the matching ranges and their origins.
 
 The host is responsible for delivering events and reporting live usage.
 When either capability is absent, document the limitation. Existing mandatory
-workflow checks remain binding. No summarization or automatic rewriting.
+workflow checks remain binding. Never summarize source text or alter the wording of a rule.

@@ -44,5 +44,7 @@ relevance. Do not load every page by default.
 
 Treat missing usage as unknown. Check remaining context before each read.
 If sources, settings or the review change, refresh the menu and reassess
-coverage. Never rely on stale pages. Edit only original sources when the
-calling workflow permits changes. Resume that workflow after the hook.
+coverage. Never rely on stale pages. The original paths of divided documents are generated indexes.
+Edit only the linked parts and refresh after edits. Never edit the index.
+Before a native parser or generator needs full files, use
+speckit.spec-slices.restore. Review again after that operation. Resume that workflow after the hook.

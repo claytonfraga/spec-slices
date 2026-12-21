@@ -19,3 +19,11 @@ The [model-directed review](../002-evidence-review/spec.md) adds a menu,
 reference lookup and page delivery. The model chooses queries, follows
 implicit dependencies and evaluates the evidence. Delivery status records
 which pages were emitted. It cannot certify interpretation or correctness.
+
+## Source layout in 0.3.0
+
+Store editable source ranges in adjacent slices/<stem>/001.md and subsequent
+numbered files. Replace a multi-page document with relative Markdown links
+only after byte verification. Keep the index and parts under version control.
+The local object cache is disposable. Resolve logical document text from
+the current parts for CLI reads. Preserve single-page documents unchanged.

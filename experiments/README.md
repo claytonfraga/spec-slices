@@ -95,3 +95,10 @@ with base/ and reads no generated answers. navigation.py uses the isolated
 agent profile and local endpoint on port 18080. It creates navigation/ for a
 single run. Use --resume only for the same recorded prompts. Private source
 documents and raw model transcripts stay outside version control.
+
+Run `python3 -B experiments/managed.py` from the repository root with
+the private ten-document fixture under `.validation/live/base/` and a
+local llama-server. The script creates temporary copies, validates indexes,
+checks every page and attempts restoration with network access disabled.
+The public integration tests in `extension/tests/test_managed.py` use
+synthetic documents and require no private fixture.

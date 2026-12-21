@@ -59,3 +59,17 @@ and an indivisible block larger than a page.
   the extension. Report missing findings independently of page integrity.
 - SC-004: Full acceptance still requires preservation of correct decisions,
   independent checks of evidence and no new acceptance failures.
+
+## Version 0.3.0 source lifecycle
+
+- FR-007: By default, place a generated Markdown index at each multi-page
+  source path. Link to ordered, editable files in the adjacent
+  slices/<stem>/ directory, starting at 001.md. Preserve single-page files.
+- FR-008: Rebuild the menu after edits to parts. Keep the original logical
+  path in lookups and page labels. Never edit the generated index.
+- FR-009: From the workspace root, --restore must recover all indexed
+  documents using the current parts and remove generated parts offline.
+- FR-010: On intact sources, --review --keep-originals must leave the
+  original layout available to tools that read full files.
+- SC-005: A fresh checkout with committed indexes and parts can restore
+  all source bytes without the original machine's cache or model server.

@@ -2,7 +2,7 @@ schema_version: "1.0"
 extension:
   id: spec-slices
   name: Spec Slices
-  version: "0.2.3"
+  version: "0.3.0"
   description: Lossless, model-aware Markdown slices for local Spec Kit workflows
   author: "Clayton Vieira Fraga Filho (https://github.com/claytonfraga)"
 requires:
@@ -12,6 +12,9 @@ provides:
     - name: speckit.spec-slices.sync
       file: commands/speckit.spec-slices.sync.md
       description: Refresh lossless Markdown slices
+    - name: speckit.spec-slices.restore
+      file: commands/speckit.spec-slices.restore.md
+      description: Reassemble indexed Markdown before native operations
 hooks:
   after_specify:
     command: speckit.spec-slices.sync
@@ -26,13 +29,13 @@ hooks:
     optional: false
     description: Run python3 .specify/extensions/spec-slices/scripts/slices.py --review
   before_implement:
-    command: speckit.spec-slices.sync
+    command: speckit.spec-slices.restore
     optional: false
-    description: Run python3 .specify/extensions/spec-slices/scripts/slices.py --review
+    description: Run python3 .specify/extensions/spec-slices/scripts/slices.py --restore
   before_analyze:
-    command: speckit.spec-slices.sync
+    command: speckit.spec-slices.restore
     optional: false
-    description: Run python3 .specify/extensions/spec-slices/scripts/slices.py --review
+    description: Run python3 .specify/extensions/spec-slices/scripts/slices.py --restore
   after_clarify:
     command: speckit.spec-slices.sync
     optional: false

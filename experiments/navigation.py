@@ -73,7 +73,7 @@ def grade(statuses, evidence):
 def main():
     run = WORK / "navigation"
     run.mkdir(exist_ok="--resume" in sys.argv)
-    menu = json.loads((run / "menu.json").read_text() if "--resume" in sys.argv else cli("--review"))
+    menu = json.loads((run / "menu.json").read_text() if "--resume" in sys.argv else cli("--review", "--keep-originals"))
     (run / "menu.json").write_text(json.dumps(menu))
     review = ["--review-id", menu["review_id"]]
     instructions = (

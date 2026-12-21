@@ -19,8 +19,10 @@ from markdown_it import MarkdownIt
 
 if __package__:
     from .console import Console
+    from . import layout
 else:
     from console import Console
+    import layout
 
 
 class LocalOnly(HTTPRedirectHandler):
@@ -102,7 +104,8 @@ def sources():
         for path in sorted(root.rglob("*.md")):
             if not path.is_file() or path.resolve() != base / path:
                 continue
-            yield path
+            if not layout.generated(path):
+                yield path
 
 
 def generate(model, window, count, used=None, reserve=None, query=None, validate=None, inputs=sources, ceiling=None, progress=None):
@@ -138,7 +141,7 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
     for index, path in enumerate(files, 1):
         if progress:
             progress(f"Indexing {index}/{len(files)} | {path}")
-        raw = path.read_bytes()
+        raw = layout.read(path)
         sizes = {}
         def measure(block):
             key = digest(block)
@@ -166,7 +169,7 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
         manifest["files"][str(path)] = dict(sha256=digest(raw), parts=parts)
     if validate:
         validate()
-    if {str(p): digest(p.read_bytes()) for p in inputs()} != {
+    if {str(p): digest(layout.read(p)) for p in inputs()} != {
             k: v["sha256"] for k, v in manifest["files"].items()}:
         raise ValueError("Inputs changed, retry")
     payload = json.dumps(manifest, ensure_ascii=False, indent=2).encode()
@@ -207,7 +210,7 @@ def select(result, count, limit, validate=None):
         raise ValueError("Selection exceeds budget. Narrow the query or start a fresh context.")
     if validate:
         validate()
-    if {str(p): digest(p.read_bytes()) for p in sources()} != {
+    if {str(p): digest(layout.read(p)) for p in sources()} != {
             path: entry["sha256"] for path, entry in files.items()}:
         raise ValueError("Stale sources. Run synchronization again.")
     return text
@@ -227,6 +230,11 @@ def discover(url, requested):
 
 
 def main():
+    with layout.workspace_lock():
+        execute()
+
+
+def execute():
     parser = argparse.ArgumentParser(
         description="Index Spec Kit documents and read exact source passages.",
         epilog="Run --review first, then use its --review-id with --map, --page or --status.")
@@ -247,6 +255,8 @@ def main():
     parser.add_argument("--read", type=int, metavar="MAX_TOKENS",
                         help="emit matching slices within the given limit")
     actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--restore", action="store_true", help="restore all indexed Markdown offline")
+    parser.add_argument("--keep-originals", action="store_true", help="only build a review, without converting documents")
     actions.add_argument("--review", action="store_true",
                          help="index the active feature and show its page menu")
     actions.add_argument("--page", type=int,
@@ -277,7 +287,16 @@ def main():
         parser.error("--read requires --find")
     if args.find and len(args.find.splitlines()) != 1:
         parser.error("--find requires a single line")
+    if args.keep_originals and not args.review:
+        parser.error("--keep-originals requires --review")
+    if args.restore and args.find is not None:
+        parser.error("--restore cannot be combined with --find")
     progress = Console(args)
+    if args.restore:
+        restored = layout.restore(list(sources()), progress)
+        print(json.dumps(dict(restored=restored)))
+        progress.done(f"Documents restored: {restored}")
+        return
     url, (model, window, count) = discover(args.url, args.model)
     initial = (model, window)
     if args.window is not None:

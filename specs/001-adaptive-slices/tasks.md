@@ -14,3 +14,7 @@
 - [x] T007 [US2] Compare controlled analysis reports after native compaction and experimental evidence selection at two reduced windows.
 - [ ] T008 [US2] Verify the model makes a follow-up lookup for unresolved evidence before declaring coverage gaps. Preserve cancellation rows and their references.
 - [ ] T009 [US3] Verify repeated event delivery and paired decisions with matched turns and independent acceptance checks.
+
+## Version 0.3.0 lifecycle
+- [x] T010 [US1] Verify byte recovery after editing a numbered part and refreshing the index.
+- [x] T011 [US3] Verify offline restoration before native parsing and extension removal.

@@ -11,7 +11,9 @@ ROOT = Path(".specify/.spec-slices")
 
 
 def scope(name):
-    name = name or os.getenv("SPECIFY_FEATURE")
+    name = name or os.getenv("SPECIFY_FEATURE_DIRECTORY") or os.getenv("SPECIFY_FEATURE")
+    if name and Path(name).is_absolute():
+        name = str(Path(name).relative_to(Path.cwd()))
     config = Path(".specify/feature.json")
     if not name and config.is_file():
         name = json.loads(config.read_bytes()).get("feature_directory")
@@ -94,7 +96,7 @@ def run(args, server, count, validate, api, progress):
     if args.review:
         if not inputs():
             raise ValueError("No Markdown sources")
-        overhead = max(count(label(dict(source=p, start=p.stat().st_size, end=p.stat().st_size)))
+        overhead = max(count(label(dict(source=p, start=len(api.layout.read(p)), end=len(api.layout.read(p)))))
                        for p in inputs())
         result = api.generate(model, window, count, used, reserve, validate=validate,
                               inputs=inputs, ceiling=max(1, limit - overhead), progress=progress)
@@ -116,7 +118,7 @@ def run(args, server, count, validate, api, progress):
         data = json.dumps(state, sort_keys=True).encode()
         rid = api.digest(data)
     pages = state["pages"]
-    originals = {str(p): p.read_bytes() for p in inputs()}
+    originals = {str(p): api.layout.read(p) for p in inputs()}
     if {k: api.digest(v) for k, v in originals.items()} != state["hashes"]:
         raise ValueError("Stale sources. Refresh the review.")
     if args.review:
@@ -146,9 +148,11 @@ def run(args, server, count, validate, api, progress):
     if count(output) > (limit if args.page is not None else window - reserve - (used or 0)):
         raise ValueError("Response exceeds budget")
     validate()
-    if {str(p): api.digest(p.read_bytes()) for p in inputs()} != state["hashes"]:
+    if {str(p): api.digest(api.layout.read(p)) for p in inputs()} != state["hashes"]:
         raise ValueError("Inputs changed, retry")
     if args.review:
+        if not args.keep_originals:
+            api.layout.publish(files, originals, progress)
         with tempfile.NamedTemporaryFile(dir=ROOT, delete=False) as temp:
             temp.write(data)
         os.replace(temp.name, ROOT / (rid + ".review"))

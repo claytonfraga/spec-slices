@@ -21,6 +21,9 @@ def operation(args):
 class Console:
     def __init__(self, args):
         self.quiet = args.quiet
+        if args.restore:
+            self("Restore documents | Offline")
+            return
         self(f"{operation(args)} | Connecting to local llama-server...")
 
     def __call__(self, message):
