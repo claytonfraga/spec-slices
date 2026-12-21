@@ -83,6 +83,13 @@ specify extension info spec-slices
 
 ## How to use
 
+**The first sync changes tracked Markdown files.** Start with a saved
+baseline. Keep the entire generated directory, including the hidden
+`.spec-slices` ownership file in each part folder. Commit it together
+with the corresponding index. Do not run concurrent edits during a
+conversion. Each document is staged separately. After an interrupted
+workspace operation, inspect the Git changes before continuing.
+
 ### Run a review
 
 Installation registers the workflow commands. After installation or
@@ -187,7 +194,10 @@ partial review. Older scripts can still use `--find KEY` and
 
 ### Verify workflow delivery
 
-Spec Kit registers the extension through its event mechanism. The host
+Spec Kit registers restore before implementation and analysis. It registers
+sync after specification, clarification, planning, task generation,
+implementation and constitution updates. An analysis may leave full
+documents in place. Run sync again when the analysis is finished. The host
 must execute the registered commands. A printed hook announcement alone
 cannot confirm execution. After a document change, check for a successful
 refresh and a menu for the current sources. Each review ID has its own

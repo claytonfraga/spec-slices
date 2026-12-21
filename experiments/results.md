@@ -176,3 +176,12 @@ the fixture's feature directory was supplied explicitly.
 
 These tests establish document recovery for the tested cases. They do not
 measure end-to-end answer quality or the cost of a complete conversation.
+
+The published upgrade from 0.2.3 to 0.3.0 was exercised in a separate
+Pi-configured workspace. Both prompts and eight hook entries were present.
+With the default 65,536-token server window, default reserve and unknown
+conversation usage, the review produced 17 pages. Four indexes referenced
+11 editable parts, and six sources remained intact. Offline restoration
+recovered the exact files. A second restore reported zero changes. The
+different reserve explains why the initial 65,536-token profile above
+used a different page count.
