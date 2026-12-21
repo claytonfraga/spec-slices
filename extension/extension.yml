@@ -2,7 +2,7 @@ schema_version: "1.0"
 extension:
   id: spec-slices
   name: Spec Slices
-  version: "0.2.0"
+  version: "0.2.1"
   description: Lossless, model-aware Markdown slices for local Spec Kit workflows
   author: Spec Slices contributors
 requires:

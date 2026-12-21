@@ -15,7 +15,7 @@ result remains correct. A smaller input alone does not establish equivalence.
 
 ## How it works
 
-Spec Slices 0.2.0 is an experimental GitHub Spec Kit extension. It keeps the original
+Spec Slices 0.2.1 is an experimental GitHub Spec Kit extension. It keeps the original
 Markdown files in place, writes smaller files at Markdown block boundaries and
 checks that joining them restores every byte. An index maps each part to the
 source path, byte range, digest and token count. Identical parts share storage.
@@ -34,32 +34,24 @@ with HTTP access to /v1/models, /props and /tokenize. It does not generate
 answers. The server reports its capacity. Only the client knows how much
 of its conversation is already in use. Missing usage appears as null.
 
-## Install once per workspace
+## Install with Spec Kit
 
-Use Python 3.10 or later, a GitHub account with access to this repository and
-a project initialized with GitHub Spec Kit. The tested CLI version is 1.4.9.
-Run the following from the target project root in a POSIX shell. If you
-already have the repository, point SRC to that checkout and skip the clone.
+From the root of a project initialized with Spec Kit, run one command and
+confirm the source when prompted.
 
 ```sh
-SRC="$HOME/projetos/spec-slices"
-git clone --branch v0.2.0 git@github.com:claytonfraga/spec-slices.git "$SRC"
-python3 -m venv "$SRC/.venv"
-. "$SRC/.venv/bin/activate"
-python3 -m pip install -r "$SRC/extension/requirements.txt"
-specify extension add --dev "$SRC/extension"
-specify extension info spec-slices
-export SPEC_SLICES_URL=http://127.0.0.1:8080
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.2.1/spec-slices-0.2.1.zip
 ```
 
-Change the port to match your server. Launch or restart the agent with this
-Python environment and URL available to its shell. The repository contains
-its own development specification. Install the **extension/** directory only.
+The release includes the Markdown parser and its dependencies. Use
+Spec Kit 1.4.9 or later, Python 3.10+ available as `python3`, and a trusted
+local llama-server. No checkout, virtual environment or pip step is needed.
 
-Alternatively, download the [private release archive](https://github.com/claytonfraga/spec-slices/releases/tag/v0.2.0)
-named `spec-slices-0.2.0.zip`. Extract it into `$SRC/extension` and follow
-the same steps starting with virtual environment creation. The manifest
-must be directly inside the directory passed to `--dev`.
+The extension checks the loopback address on port 8080. If the connection
+is refused it tries 18080. For another address, or if both ports are in use,
+set `SPEC_SLICES_URL` in the agent environment to the intended loopback
+server. Model detection identifies the server model. When the agent uses a
+different provider, the measured tokens may not reflect its context.
 
 ## Use your usual Spec Kit workflow
 
@@ -152,7 +144,17 @@ Spec Kit run with context compaction remains open.
 
 ## Verify or remove
 
-Run these checks from the extension directory of the checkout.
+To verify installation, run `specify extension info spec-slices` in the
+target workspace. To remove the extension, run `specify extension remove spec-slices`.
+The ignored `.specify/.spec-slices/` directory retains literal copies of old
+documents. Remove it when no reader needs it. Protect it like the originals.
+
+## Contribute
+
+See [Contributing an experiment](experiments/CONTRIBUTING.md) for a
+reproducible example and an evidence template. Contributors working from
+a source checkout can run these checks from the extension directory after
+installing the packages in requirements.txt.
 
 ```sh
 python3 -m unittest discover -s tests
@@ -164,7 +166,3 @@ sh tests/matrix.sh
 The matrix checks registration and removal for Codex, Claude Code,
 Antigravity and Pi configurations. Live agent behavior and end-to-end
 token savings require [paired acceptance tests](specs/001-adaptive-slices/acceptance.md).
-
-From the target project, run `specify extension remove spec-slices`.
-The ignored .specify/.spec-slices/ directory retains literal copies of old
-documents. Remove it when no reader needs it. Protect it like the originals.

@@ -1,5 +1,8 @@
 # Full corpus experiment
 
+New contributors can start with the [experiment guide](CONTRIBUTING.md).
+It includes a synthetic example, controls and a pull request template.
+
 The paired runs test prompt construction separately from hook delivery.
 The historical replay gives the model evidence chosen by an external
 experiment script. It does not exercise the model-directed review in 0.2.0.

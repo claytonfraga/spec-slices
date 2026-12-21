@@ -7,9 +7,14 @@ from pathlib import Path
 import re
 import tempfile
 import sys
+from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
 
+# Published archives include pure Python dependencies with their licenses.
+vendor = Path(__file__).resolve().parent / "vendor"
+if vendor.is_dir():
+    sys.path.insert(0, str(vendor))
 from markdown_it import MarkdownIt
 
 
@@ -200,9 +205,22 @@ def select(result, count, limit, validate=None):
     return text
 
 
+def discover(url, requested):
+    if url:
+        return url, endpoint(url, requested)
+    default = "http://127.0.0.1:8080"
+    try:
+        return default, endpoint(default, requested)
+    except URLError as exc:
+        if not isinstance(exc.reason, ConnectionRefusedError):
+            raise
+    alternate = "http://127.0.0.1:18080"
+    return alternate, endpoint(alternate, requested)
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--url", default=os.getenv("SPEC_SLICES_URL", "http://127.0.0.1:8080"))
+    parser.add_argument("--url", default=os.getenv("SPEC_SLICES_URL"))
     parser.add_argument("--model", default=os.getenv("SPEC_SLICES_MODEL"))
     parser.add_argument("--window", type=int, default=os.getenv("SPEC_SLICES_WINDOW"))
     parser.add_argument("--used", type=int, default=os.getenv("SPEC_SLICES_USED"))
@@ -232,12 +250,12 @@ def main():
         parser.error("--read requires --find")
     if args.find and len(args.find.splitlines()) != 1:
         parser.error("--find requires a single line")
-    model, window, count = endpoint(args.url, args.model)
+    url, (model, window, count) = discover(args.url, args.model)
     initial = (model, window)
     if args.window is not None:
         window = min(window, args.window)
     def validate():
-        new_model, new_window, _ = endpoint(args.url, model)
+        new_model, new_window, _ = endpoint(url, model)
         if (new_model, new_window) != initial:
             raise ValueError("Model or window changed")
     if lookup or args.review:
