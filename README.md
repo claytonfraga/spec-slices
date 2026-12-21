@@ -13,6 +13,57 @@ request small enough to inspect. The goal is to preserve correct decisions
 as the available context shrinks. Lower token use alone cannot establish
 that the result is correct.
 
+### Context windows in specification-driven development with LLMs
+
+A software specification gives an agent criteria for deciding whether a
+change meets a requirement. A test can pass while the change still violates
+a constraint recorded elsewhere. ArchCode uses functional and non-functional
+requirements to generate code and tests (Han et al., 2024). ChatDev studies
+how agents exchange information across design, coding and testing
+(Qian et al., 2024). In a Spec Kit workflow, each of those steps can call for
+a different passage from the same specification.
+
+A large language model (LLM) has a context window measured in tokens. The
+input, conversation history and generated response share that capacity.
+Even when the input fits, the position of a fact can affect whether the
+model uses it. Liu et al. (2024) observed lower accuracy when relevant
+evidence appeared in the middle of the input in their retrieval tasks.
+Hsieh et al. (2024) linked this pattern to an attention bias toward the
+beginning and end of the sequence in the models they studied.
+
+LLMLingua reduces prompt length by selecting tokens to retain
+(Jiang et al., 2023). Spec Slices changes how the agent accesses the
+document. A page preserves the original wording, and the agent can request
+another page when a decision depends on an exception. The hypothesis is
+that this access pattern can preserve correct findings when the client
+would otherwise compact its history. A missed exception is evidence
+against preservation even when the resulting prompt uses fewer tokens.
+
+### Local LLMs, open-weight models and digital sovereignty
+
+Running an open-weight model on hardware under your control lets you choose
+where inference takes place, subject to the model license. Memory limits
+still constrain deployment. FlexGen distributes model data and computation
+across GPU, CPU and disk (Sheng et al., 2023). The memory occupied by cached
+attention keys and values also varies with sequence length
+(Kwon et al., 2023). Spec Slices uses the window reported by the local server and any
+lower client limit. It does not change model weights or allocate GPU memory.
+
+Digital sovereignty concerns who can exercise control over digital
+infrastructure and data (Pohle and Thiel, 2020). For a development team,
+one decision is whether sending proprietary source code or requirements
+to a third-party inference API is permitted. In a controlled study of 36
+developers, participants using ChatGPT shared information at higher rates
+than those using web search (Paz-Chen et al., 2026).
+
+The extension sends document text to a loopback tokenizer. The agent
+separately determines where prompts, code and retrieved pages go for
+generation. A team that requires local processing must also check the
+agent's provider, tool permissions, log retention and repository access.
+A local tokenizer alone cannot enforce that policy.
+
+[Install](#install-with-spec-kit) · [Run a review](#run-a-review) · [Inspect the evidence](#what-the-tests-establish)
+
 ## What changes in your project
 
 **A default review changes files in your working tree.** Save your current
@@ -253,6 +304,79 @@ Spec Kit run with context compaction remains open.
 These historical measurements do not establish acceptance of the 0.3.0
 storage layout or guarantee automatic hook execution in every client.
 
+### What a reader opens in version 0.3.0
+
+The [layout experiment](experiments/managed.py) used one local server
+reporting the model ID `Qwen4-35B-A3B` and a 65,536-token window. The
+smaller windows were client limits on that server. The script set usage
+to 5,400 tokens as a test input. Each profile started with a separate copy
+of the same ten documents. The script counted the contents of each file
+independently, then checked links, page ranges, a second review and offline
+reconstruction against the source hashes.
+
+The ten original paths held **27,694 tokens before conversion**. After
+conversion, opening those paths returns a mix of indexes and unchanged
+documents. The last column excludes subsequent reads of linked parts,
+tool output and conversation framing.
+
+| Client window | Reserve | Indexes | Editable parts | All pages | Index tokens | Tokens at all ten paths after conversion |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 65,536 | 18,432 | 4 | 9 | 15 | 572 | 6,700 |
+| 24,576 | 8,192 | 8 | 31 | 33 | 1,503 | 2,592 |
+| 16,384 | 5,500 | 8 | 45 | 47 | 1,842 | 2,931 |
+
+The two smaller profiles divided eight documents each. At 16,384 tokens
+the indexes needed more links, so reading the ten paths cost more than
+at 24,576. The separate upgrade test with default reserve and unknown
+usage produced 17 pages at 65,536 tokens.
+
+### What entered the model and what it decided
+
+The earlier [analysis replay](experiments/preserve.py) used Pi 1.10.0 with
+tools disabled. The baseline supplied all ten files in sequence and let
+Pi compact its history. An [external script](experiments/route.py)
+selected passages using predefined keys for the comparison condition.
+The model received those passages in one message. Both conditions used
+the same analysis template and a 3,072-token response limit. The
+[rubric](experiments/rubric.md) counted an item only when the report
+supported every required component.
+
+| Client window | Evidence supplied | Pi summaries | Final output tokens | Decision | Complete rubric items |
+| ---: | --- | ---: | ---: | --- | ---: |
+| 65,536 | All files | 0 | 1,930 | Correct issues before proceeding | 1/10 |
+| 24,576 | All files | 2 | 2 | No report | Unscored |
+| 24,576 | Script selection | 0 | 1,590 | Seek clarification | 1/10 |
+| 16,384 | All files | 3 | 1,467 | Proceed | 0/10 |
+| 16,384 | Script selection | 0 | 2,011 | Seek clarification | 1/10 |
+
+At 16,384 tokens the selected passages exposed conflicts the baseline
+missed, but omitted two cancelled tasks that the baseline identified.
+At 24,576 the missing baseline report prevented a comparison of retained
+findings. The full-window report also contained errors. Each condition
+had one observation, and message counts differed. This replay cannot
+establish equivalence or predict the quality of a completed implementation.
+
+In a separate [paired input comparison](experiments/results.md), the
+filter plan used 29,065 input tokens with all documents and 20,633 with
+selected passages. The cross-document review used 28,425 and 28,566
+respectively. Sending every slice added 141 tokens in that case.
+
+### Delivery and interpretation
+
+In the [0.2.0 delivery replay](experiments/evidence/coverage-0.2.0.jsonl),
+requesting every page recovered all 49 declarations, 50 tasks and four
+cancellations at both reduced limits. The labelled pages totalled 28,910
+tokens at 16,384 and 28,543 at 24,576. Each page fit separately. The
+combined pages exceeded both windows.
+
+In the [navigation trial](experiments/evidence/navigation-0.2.0.json),
+the model requested both named task IDs and selected page 36 of 47.
+The three calls used 3,228 input and 54 output tokens in total. In a
+separate 0.2.3 planning session the CLI emitted nine of 17 pages. An
+unrequested page contained a design decision that the proposed plan
+failed to reconcile. For implementation work, check applicable decisions
+against the plan even when the requested passages arrived intact.
+
 ## Remove the extension
 
 Restore all indexed sources while the extension is still installed. Verify
@@ -292,3 +416,29 @@ token savings require [paired acceptance tests](specs/001-adaptive-slices/accept
 
 Spec Slices was created by [Clayton Vieira Fraga Filho](https://github.com/claytonfraga).
 Use the [citation metadata](CITATION.cff) to cite the software. When reporting an experiment, include the exact release or commit you tested.
+
+## License
+
+Spec Slices uses the [MIT License](LICENSE), the same license as
+[GitHub Spec Kit](https://github.com/github/spec-kit/blob/main/LICENSE).
+The license file retains the copyright notice for material from Spec Kit.
+
+## References
+
+Han H, Kim J, Yoo J, Lee Y, Hwang S-W (2024) ArchCode: incorporating software requirements in code generation with large language models. In: Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics, vol 1. Association for Computational Linguistics, Bangkok, pp 13520–13552. <https://doi.org/10.18653/v1/2024.acl-long.730> [SciSpace](https://scispace.com/papers/archcode-incorporating-software-requirements-in-code-2s9s0eo47mur)
+
+Hsieh C-Y, Chuang Y-S, Li C-L, Wang Z, Le L, Kumar A, Glass J, Ratner A, Lee C-Y, Krishna R, Pfister T (2024) Found in the middle: calibrating positional attention bias improves long context utilization. In: Findings of the Association for Computational Linguistics: ACL 2024. Association for Computational Linguistics, Bangkok, pp 14982–14995. <https://doi.org/10.18653/v1/2024.findings-acl.890> [SciSpace](https://scispace.com/papers/found-in-the-middle-calibrating-positional-attention-bias-15ic19b3i7)
+
+Jiang H, Wu Q, Lin C-Y, Yang Y, Qiu L (2023) LLMLingua: compressing prompts for accelerated inference of large language models. In: Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing. Association for Computational Linguistics, Singapore, pp 13358–13376. <https://doi.org/10.18653/v1/2023.emnlp-main.825> [SciSpace](https://scispace.com/papers/llmlingua-compressing-prompts-for-accelerated-inference-of-iyuifrklx1)
+
+Kwon W, Li Z, Zhuang S, Sheng Y, Zheng L, Yu CH, Gonzalez J, Zhang H, Stoica I (2023) Efficient memory management for large language model serving with PagedAttention. In: Proceedings of the 29th Symposium on Operating Systems Principles. ACM, New York, pp 611–626. <https://doi.org/10.1145/3600006.3613165> [SciSpace](https://scispace.com/papers/efficient-memory-management-for-large-language-model-serving-2pddu49whw)
+
+Liu NF, Lin K, Hewitt J, Paranjape A, Bevilacqua M, Petroni F, Liang P (2024) Lost in the middle: how language models use long contexts. Trans Assoc Comput Linguist 12:157–173. <https://doi.org/10.1162/tacl_a_00638> [SciSpace](https://scispace.com/papers/lost-in-the-middle-how-language-models-use-long-contexts-30zo74j48w)
+
+Paz-Chen M, Lanir J, Ayalon O (2026) Google it or ask ChatGPT? Impact of software developers' information search practices on organisational information security. Behav Inf Technol 45(20):4964–4990. <https://doi.org/10.1080/0144929X.2026.2654495> [SciSpace](https://scispace.com/papers/google-it-or-ask-chatgpt-impact-of-software-developers-1gk7ikga3dff)
+
+Pohle J, Thiel T (2020) Digital sovereignty. Internet Policy Rev 9(4):1–19. <https://doi.org/10.14763/2020.4.1532> [SciSpace](https://scispace.com/papers/digital-sovereignty-hpi38iylbokg)
+
+Qian C, Liu W, Liu H, Chen N, Dang Y, Li J, Yang C, Chen W, Su Y, Cong X, Xu J, Li D, Liu Z, Sun M (2024) ChatDev: communicative agents for software development. In: Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics, vol 1. Association for Computational Linguistics, Bangkok, pp 15174–15186. <https://doi.org/10.18653/v1/2024.acl-long.810> [SciSpace](https://scispace.com/papers/chatdev-communicative-agents-for-software-development-28hnwafczgxf)
+
+Sheng Y, Zheng L, Yuan B, Li Z, Ryabinin M, Chen B, Liang P, Ré C, Stoica I, Zhang C (2023) FlexGen: high-throughput generative inference of large language models with a single GPU. In: Proceedings of the 40th International Conference on Machine Learning. Proc Mach Learn Res 202:31094–31116. <https://proceedings.mlr.press/v202/sheng23a.html> [SciSpace](https://scispace.com/papers/flexgen-high-throughput-generative-inference-of-large-2z6xqnsn)
