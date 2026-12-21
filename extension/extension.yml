@@ -1,0 +1,47 @@
+schema_version: "1.0"
+extension:
+  id: spec-slices
+  name: Spec Slices
+  version: "0.1.0"
+  description: Lossless, model-aware Markdown slices for local Spec Kit workflows
+  author: Spec Slices contributors
+requires:
+  speckit_version: ">=1.4.9"
+provides:
+  commands:
+    - name: speckit.spec-slices.sync
+      file: commands/speckit.spec-slices.sync.md
+      description: Refresh lossless Markdown slices
+hooks:
+  after_specify:
+    command: speckit.spec-slices.sync
+    optional: false
+    description: Refresh Markdown slices
+  after_plan:
+    command: speckit.spec-slices.sync
+    optional: false
+    description: Refresh Markdown slices
+  after_tasks:
+    command: speckit.spec-slices.sync
+    optional: false
+    description: Refresh Markdown slices
+  before_implement:
+    command: speckit.spec-slices.sync
+    optional: false
+    description: Refresh Markdown slices
+  before_analyze:
+    command: speckit.spec-slices.sync
+    optional: false
+    description: Refresh Markdown slices
+  after_clarify:
+    command: speckit.spec-slices.sync
+    optional: false
+    description: Refresh Markdown slices
+  after_implement:
+    command: speckit.spec-slices.sync
+    optional: false
+    description: Refresh Markdown slices
+  after_constitution:
+    command: speckit.spec-slices.sync
+    optional: false
+    description: Refresh Markdown slices

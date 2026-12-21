@@ -1,0 +1,237 @@
+"""Lossless Spec Kit slices. Run at the workspace root."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+import sys
+from urllib.parse import urlsplit
+from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
+
+from markdown_it import MarkdownIt
+
+
+class LocalOnly(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        raise ValueError("Redirects disabled")
+
+
+def endpoint(url, requested=None):
+    parsed = urlsplit(url)
+    if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
+        raise ValueError("Use a loopback llama-server URL")
+    client = build_opener(ProxyHandler({}), LocalOnly())
+
+    def call(route, body=None):
+        data = None if body is None else json.dumps(body).encode()
+        req = Request(url.rstrip("/") + route, data, {"Content-Type": "application/json"})
+        with client.open(req, timeout=15) as response:
+            return json.load(response)
+
+    models = [item["id"] for item in call("/v1/models")["data"]]
+    if len(models) != 1 or requested and models != [requested]:
+        raise ValueError("Ambiguous server or different model")
+    props = call("/props")
+    window = int(props["default_generation_settings"]["n_ctx"])
+
+    def count(raw):
+        tokens = call("/tokenize", {"content": raw.decode(), "add_special": False})["tokens"]
+        if not isinstance(tokens, list) or (raw and not tokens) or any(
+            type(token) is not int or token < 0 for token in tokens
+        ):
+            raise ValueError("Invalid tokenizer response")
+        return len(tokens)
+
+    return models[0], window, count
+
+
+def boundaries(data):
+    # Map CommonMark line numbers back to original bytes, preserving CRLF.
+    offsets = [0] + [m.end() for m in re.finditer(rb"\r\n?|\n", data)]
+    tokens = MarkdownIt("commonmark").enable("table").parse(data.decode())
+    starts = {0, len(data)}
+    for token in tokens:
+        if token.map and (token.level == 0 or (token.level == 1 and token.type == "list_item_open")):
+            starts.add(offsets[token.map[0]])
+    return sorted(starts)
+
+
+def split(raw, cap, count):
+    # Prefer the largest fitting prefix. Never cut tables, top-level list items or fences.
+    points = boundaries(raw)
+    i = 0
+    while i < len(points) - 1:
+        # Bound the probes locally before bisecting the last interval.
+        best = i + 1
+        high = best
+        while count(raw[points[i]:points[high]]) <= cap:
+            best = high
+            if high == len(points) - 1:
+                break
+            high = min(len(points) - 1, i + 2 * (high - i))
+        low = best + 1
+        while low < high:
+            mid = (low + high) // 2
+            if count(raw[points[i]:points[mid]]) <= cap:
+                best, low = mid, mid + 1
+            else:
+                high = mid
+        yield points[i], points[best]
+        i = best
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def sources():
+    base = Path.cwd().resolve()
+    for root in (Path("specs"), Path(".specify/memory")):
+        for path in sorted(root.rglob("*.md")):
+            if not path.is_file() or path.resolve() != base / path:
+                continue
+            yield path
+
+
+def generate(model, window, count, used=None, reserve=None, query=None, validate=None):
+    if window <= 0 or used is not None and used < 0:
+        raise ValueError("Invalid window or usage")
+    reserve = reserve if reserve is not None else window // 3
+    if not 0 <= reserve < window:
+        raise ValueError("Invalid reserve")
+    budget = None if used is None else max(0, window - used - reserve)
+    cap = max(1, (window - reserve) // 16)
+    if budget and budget >= 128:
+        cap = min(cap, budget)
+    root = Path(".specify/.spec-slices")
+    if root.resolve() != Path.cwd() / root:
+        raise ValueError("Unsafe output directory")
+    root.mkdir(parents=True, exist_ok=True)
+    ignore = root / ".gitignore"
+    if ignore.is_symlink():
+        raise ValueError("Unsafe ignore file")
+    if not ignore.exists():
+        ignore.write_text("*\n")
+    # Content-addressed objects avoid copying identical parts on each hook.
+    out = root / "objects"
+    out.mkdir(exist_ok=True)
+    if out.is_symlink():
+        raise ValueError("Unsafe object directory")
+    manifest = dict(model=model, window=window, used=used, reserve=reserve,
+                    available=budget, cap=cap, files={})
+    matches = []
+    for path in sources():
+        raw = path.read_bytes()
+        sizes = {}
+        def measure(block):
+            key = digest(block)
+            if key not in sizes:
+                sizes[key] = count(block)
+            return sizes[key]
+        parts = []
+        for start, end in split(raw, cap, measure):
+            block = raw[start:end]
+            target = out / (digest(block) + ".md")
+            if target.is_symlink():
+                raise ValueError("Unsafe object")
+            if not target.exists() or target.read_bytes() != block:
+                with tempfile.NamedTemporaryFile(dir=out, delete=False) as temp:
+                    temp.write(block)
+                os.replace(temp.name, target)
+            n = measure(block)
+            entry = dict(path=str(target), start=start, end=end, tokens=n,
+                         oversized=n > cap, sha256=digest(block))
+            parts.append(entry)
+            if query and query in block.decode():
+                matches.append(dict(source=str(path), **entry))
+        if b"".join(Path(p["path"]).read_bytes() for p in parts) != raw:
+            raise ValueError(f"Round trip failed: {path}")
+        manifest["files"][str(path)] = dict(sha256=digest(raw), parts=parts)
+    if validate:
+        validate()
+    if {str(p): digest(p.read_bytes()) for p in sources()} != {
+            k: v["sha256"] for k, v in manifest["files"].items()}:
+        raise ValueError("Inputs changed, retry")
+    payload = json.dumps(manifest, ensure_ascii=False, indent=2).encode()
+    name = root / (digest(payload) + ".json")
+    with tempfile.NamedTemporaryFile(dir=root, delete=False) as temp:
+        temp.write(payload)
+    os.replace(temp.name, name)
+    with tempfile.NamedTemporaryFile(dir=root, delete=False) as temp:
+        temp.write(str(name).encode())
+    os.replace(temp.name, root / "current")
+    return dict(model=model, window=window, available=budget, cap=cap,
+                manifest=str(name), files=len(manifest["files"]), matches=matches)
+
+
+def select(result, count, limit, validate=None):
+    """Return all matching blocks with source labels, or fail without output."""
+    if not result["matches"]:
+        raise ValueError("No matching slices")
+    if result["available"] is not None:
+        limit = min(limit, result["available"])
+    if limit <= 0:
+        raise ValueError("No available budget")
+    index = Path(result["manifest"])
+    payload = index.read_bytes()
+    if digest(payload) != index.stem:
+        raise ValueError("Damaged manifest")
+    files = json.loads(payload)["files"]
+    chunks = []
+    for part in result["matches"]:
+        source = part["source"]
+        obj = Path(part["path"])
+        data = obj.read_bytes()
+        if obj.is_symlink() or digest(data) != part["sha256"]:
+            raise ValueError("Damaged object")
+        chunks.append(f"--- {source} [{part['start']}:{part['end']}] ---\n{data.decode()}")
+    text = "\n".join(chunks)
+    if count(text.encode()) > limit:
+        raise ValueError("Selection exceeds budget. Narrow the query or start a fresh context.")
+    if validate:
+        validate()
+    if {str(p): digest(p.read_bytes()) for p in sources()} != {
+            path: entry["sha256"] for path, entry in files.items()}:
+        raise ValueError("Stale sources. Run synchronization again.")
+    return text
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--url", default=os.getenv("SPEC_SLICES_URL", "http://127.0.0.1:8080"))
+    parser.add_argument("--model", default=os.getenv("SPEC_SLICES_MODEL"))
+    parser.add_argument("--window", type=int, default=os.getenv("SPEC_SLICES_WINDOW"))
+    parser.add_argument("--used", type=int, default=os.getenv("SPEC_SLICES_USED"))
+    parser.add_argument("--reserve", type=int, default=os.getenv("SPEC_SLICES_RESERVE"))
+    parser.add_argument("--find")
+    parser.add_argument("--read", type=int, metavar="MAX_TOKENS")
+    args = parser.parse_args()
+    if args.read is not None and not args.find:
+        parser.error("--read requires --find")
+    if args.find and len(args.find.splitlines()) != 1:
+        parser.error("--find requires a single line")
+    model, window, count = endpoint(args.url, args.model)
+    initial = (model, window)
+    if args.window is not None:
+        window = min(window, args.window)
+    def validate():
+        new_model, new_window, _ = endpoint(args.url, model)
+        if (new_model, new_window) != initial:
+            raise ValueError("Model or window changed")
+    result = generate(model, window, count, args.used, args.reserve, args.find, validate)
+    if args.read is None:
+        print(json.dumps(result))
+    else:
+        if result["available"] is None:
+            print("Conversation usage unknown. Only the explicit limit is enforced.", file=sys.stderr)
+        text = select(result, count, min(args.read, window - (args.reserve if args.reserve is not None else window // 3)), validate)
+        sys.stdout.write(text)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, OSError) as error:
+        sys.exit(f"Spec Slices: {error}")
