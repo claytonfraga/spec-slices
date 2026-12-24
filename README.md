@@ -1,5 +1,25 @@
 # Spec Slices
 
+[Install](#install-with-spec-kit) · [Pi setup](#task-units-and-pi) · [Before and after](#before-and-after-one-task) · [Run a review](#run-a-review)
+
+## Which command should I use?
+
+Version 0.4.0 keeps the existing sync and restore commands. The task
+command is optional. Use it to inspect a smaller piece of work.
+
+| Goal | Pi command | What changes |
+|---|---|---|
+| Refresh the review after editing a document | `/speckit.spec-slices.sync` | Rebuilds the menu and publishes editable parts and indexes where needed |
+| Read the first open task in document order | `/speckit.spec-slices.task next` | Shows the original item, source paths and any available units |
+| Inspect a particular task | `/speckit.spec-slices.task T010` | Shows that task and its unit menu |
+| Inspect one unit | `/speckit.spec-slices.task T010.2` | Shows the parent item, one action and its acceptance check |
+| Prepare for a tool that parses whole Markdown files | `/speckit.spec-slices.restore` | Reassembles the managed documents offline, preserving edits |
+
+These commands describe the requests made by the Pi prompts. The underlying
+`--task` CLI only reads the task. The Pi prompt can guide the agent to work
+on the selected unit. To inspect a task without asking an agent to implement
+it, use the terminal commands in the [example](#before-and-after-one-task).
+
 ## Why divide a specification?
 
 An implementation task may refer to a rule in the specification, a field in a
@@ -123,17 +143,29 @@ the local tokenizer may report a different count.
 
 ### Task units and Pi
 
-Install the unpacked distribution from the target workspace with
-`specify extension add --dev /path/to/unpacked-extension --force`.
-Copy `.specify/extensions/spec-slices/pi/spec-slices.ts` into
-`~/.pi/agent/extensions/` and reload Pi. The adapter exports model metadata
-for shell calls during the current session, including model switches. It
-does not export credentials. Add this optional project configuration to
-`.specify/spec-slices.json` for standalone use with Pi and small task pages.
+After [installation](#install-with-spec-kit), run these commands from the
+target project root to enable session detection in Pi. Repeat the copy
+after upgrading the extension and reload Pi.
+
+```sh
+mkdir -p ~/.pi/agent/extensions
+cp .specify/extensions/spec-slices/pi/spec-slices.ts ~/.pi/agent/extensions/
+```
+
+The adapter supplies model metadata to shell tools when a session starts
+and when the selected model changes. It does not export credentials.
+To enable task pages and use Pi settings outside a session, merge these
+keys into the project's `.specify/spec-slices.json`.
 
 ```json
 {"harness":"pi","limit":1800,"task_pages":true}
 ```
+
+| Setting | Effect |
+|---|---|
+| `harness` | Uses the Pi provider and model configured on this machine when session metadata is absent |
+| `limit` | Sets a per-page and per-task response ceiling in tokens. The available budget can reduce it further |
+| `task_pages` | Places boundaries around each open top-level task item in `tasks.md` during review |
 
 Outside Pi this profile resolves the selected provider and model from
 Pi settings and models.json. Only a local HTTP llama-server is supported.
@@ -144,23 +176,72 @@ tokenization. The smaller of client and server context applies. With Pi,
 the default reserve includes the output allowance plus 2,048 tokens.
 Pass --used for a known conversation size when the harness lacks it.
 
-Open top-level task items in tasks.md get independent parts. The command
-`/speckit.spec-slices.task next` selects the first open task. Use
-`python3 .specify/extensions/spec-slices/scripts/slices.py --task T010.1`
-for one numbered unit. Commands read current source parts or restored files.
-The task status belongs to the original checkbox. This view does not track
-progress or mark work complete.
+### Before and after one task
 
-The optional feature file `task-units.json` maps each task ID to ordered
-pairs of an action and a verifiable outcome, for example
-`{"T010":[["Return a book","Check that the return receipt contains the title"]]}`.
-For an E2E task with a story ID, the fallback uses matching scenario tags such as
-@US7-return in .feature files below the feature folder and adds a full-suite check. Other tasks without a
-mapping return the original item. Keep unit definitions aligned with the
-requirements when renumbering tasks. The review budget covers each output
-individually and does not limit the cumulative cost of an entire session.
+Suppose a library feature already has a shared Markdown part containing
+two open tasks. In this example both items fit on a single page.
+
+```markdown
+- [ ] T010 Return a book and issue a receipt.
+- [ ] T011 Renew a loan.
+```
+
+With `task_pages` enabled, run `/speckit.spec-slices.sync`. Each open item
+gets its own boundaries, even if both would fit together. The index links
+to the editable text. Part numbers can change after edits, so request a
+task by ID. More files can mean less text per read.
+
+To give T010 two independently checkable steps, save the following example
+as `specs/001-library/task-units.json` alongside `tasks.md`.
+
+```json
+{
+  "T010": [
+    ["Record the return", "The book is available for another loan"],
+    ["Issue a receipt", "The receipt includes the returned title and date"]
+  ]
+}
+```
+
+| What you inspect | Before | After sync and the example mapping |
+|---|---|---|
+| Editable part containing T010 | T010 and T011 together | T010 alone |
+| Open checkboxes | 2 | 2 |
+| Units available for T010 | None | T010.1 and T010.2 |
+
+Run from the project root. The task commands work with both indexed and
+restored Markdown and do not require a review ID.
+
+```sh
+SLICES=.specify/extensions/spec-slices/scripts/slices.py
+python3 "$SLICES" --task next
+python3 "$SLICES" --task T010.2
+```
+
+The second call returns the original T010 text, the editable source path,
+the action “Issue a receipt” and its check. It omits T011 and the first
+unit's instructions. No extra checkbox or file is created for T010.2.
+The number after the dot is the one-based position in the list.
+Record evidence separately. `next` keeps returning T010 while it remains
+the first open task. Close the parent only after all original criteria pass.
+
+**Where units come from.** The extension reads the ordered action and check
+pairs from the feature's optional `task-units.json`. Keep this file aligned
+with task IDs when editing the plan. For an unmapped E2E task marked with
+a story ID such as `[US7]`, the extension looks for matching scenario tags
+such as `@US7-return` in `.feature` files below the feature folder. If it
+finds matches, it adds a final full-suite check. Other unmapped tasks return
+their original text with an empty unit menu. Sync does not invent acceptance
+checks or generate a mapping from unrestricted prose.
+
+**What to measure.** Compare the size of the part you previously opened
+with the response you now request. Include the original task and the JSON
+fields when counting a unit. A smaller response leaves room for other
+evidence. It does not guarantee lower total session usage or better answers.
 
 ### Upgrade
+
+If you use the Pi adapter, [refresh its copy](#task-units-and-pi) after the upgrade.
 
 Save changes to the installed extension. If the installed version already
 uses editable parts, restore the complete documents first as described
@@ -310,7 +391,7 @@ checks still apply even when the first page seems sufficient.
 
 ### Budget and limits
 
-Use `--limit` with `--review` to set the per-page allowance. Supply
+Use `--limit` with `--review` or `--task` to set the allowance for a single page or task response. Supply
 current usage only when the client can report it reliably.
 
 ```sh
