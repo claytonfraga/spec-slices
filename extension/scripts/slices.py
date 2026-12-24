@@ -19,10 +19,10 @@ from markdown_it import MarkdownIt
 
 if __package__:
     from .console import Console
-    from . import layout
+    from . import layout, harness, units
 else:
     from console import Console
-    import layout
+    import layout, harness, units
 
 
 class LocalOnly(HTTPRedirectHandler):
@@ -30,10 +30,11 @@ class LocalOnly(HTTPRedirectHandler):
         raise ValueError("Redirects disabled")
 
 
-def endpoint(url, requested=None):
+def endpoint(url, requested=None, *, pi_local=False):
     parsed = urlsplit(url)
     if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
-        raise ValueError("Use a loopback llama-server URL")
+        if not pi_local or harness.local_url(url) != url:
+            raise ValueError("Use a loopback llama-server URL")
     client = build_opener(ProxyHandler({}), LocalOnly())
 
     def call(route, body=None):
@@ -108,7 +109,7 @@ def sources():
                 yield path
 
 
-def generate(model, window, count, used=None, reserve=None, query=None, validate=None, inputs=sources, ceiling=None, progress=None):
+def generate(model, window, count, used=None, reserve=None, query=None, validate=None, inputs=sources, ceiling=None, progress=None, task_pages=False):
     if window <= 0 or used is not None and used < 0:
         raise ValueError("Invalid window or usage")
     reserve = reserve if reserve is not None else window // 3
@@ -149,7 +150,11 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
                 sizes[key] = count(block)
             return sizes[key]
         parts = []
-        for start, end in split(raw, cap, measure):
+        segments = [(0, len(raw))]
+        if task_pages and path.name == "tasks.md":
+            segments = units.ranges(raw, MarkdownIt("commonmark").enable("table"))
+        for start, end in ((a + i, a + j) for a, b in segments
+                           for i, j in split(raw[a:b], cap, measure)):
             block = raw[start:end]
             target = out / (digest(block) + ".md")
             if target.is_symlink():
@@ -255,6 +260,7 @@ def execute():
     parser.add_argument("--read", type=int, metavar="MAX_TOKENS",
                         help="emit matching slices within the given limit")
     actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--task", help="show a task or one unit, e.g. next, T010 or T010.2")
     actions.add_argument("--restore", action="store_true", help="restore all indexed Markdown offline")
     parser.add_argument("--keep-originals", action="store_true", help="only build a review, without converting documents")
     actions.add_argument("--review", action="store_true",
@@ -277,12 +283,12 @@ def execute():
     lookup = args.page is not None or args.map is not None or args.status
     if lookup != (args.review_id is not None):
         parser.error("Use --review-id with --page, --map or --status")
-    if not args.review and (args.feature is not None or args.focus is not None):
+    if not args.review and ((args.feature is not None and not args.task) or args.focus is not None):
         parser.error("--feature and --focus require --review")
-    if (lookup or args.review) and args.find is not None:
+    if (lookup or args.review or args.task) and args.find is not None:
         parser.error("Use --map for reviews")
-    if args.limit is not None and not (lookup or args.review):
-        parser.error("--limit requires a review")
+    if args.limit is not None and not (lookup or args.review or args.task):
+        parser.error("--limit requires a review or task")
     if args.read is not None and not args.find:
         parser.error("--read requires --find")
     if args.find and len(args.find.splitlines()) != 1:
@@ -297,20 +303,28 @@ def execute():
         print(json.dumps(dict(restored=restored)))
         progress.done(f"Documents restored: {restored}")
         return
-    url, (model, window, count) = discover(args.url, args.model)
+    harness.apply(args)
+    pi_local = args.origin != "llama-server"
+    if pi_local:
+        url = args.url
+        model, window, count = endpoint(url, args.model, pi_local=True)
+    else:
+        url, (model, window, count) = discover(args.url, args.model)
     initial = (model, window)
     if args.window is not None:
         window = min(window, args.window)
-    progress(f"Model | {model} | Server window {initial[1]:,} tokens")
+    progress(f"Model | {model} | Source {args.origin} | Server window {initial[1]:,} tokens")
     def validate():
-        new_model, new_window, _ = endpoint(url, model)
+        new_model, new_window, _ = endpoint(url, model, pi_local=True) if pi_local else endpoint(url, model)
         if (new_model, new_window) != initial:
             raise ValueError("Model or window changed")
-    if lookup or args.review:
+    if lookup or args.review or args.task:
         if __package__:
             from . import review
         else:
             import review
+        if args.task:
+            return units.emit(args, sys.modules[__name__], review, count, initial[1], validate)
         return review.run(args, initial, count, validate, sys.modules[__name__], progress)
     result = generate(model, window, count, args.used, args.reserve, args.find, validate, progress=progress)
     if args.read is None:

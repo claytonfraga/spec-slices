@@ -46,6 +46,10 @@ def index(path, blocks):
         title = next((line.strip().lstrip("# ") for line in block.decode().splitlines()
                       if line.strip().startswith("#")), "")
         title = re.sub(r"[^\w .-]", "", title)[:52].strip()
+        if path.name == "tasks.md":
+            match = re.match(rb"[-+*]\s+\[ \]\s+(T\d+[a-zA-Z]*)\b", block)
+            if match:
+                title = match[1].decode()
         suffix = f" — {title}" if title else ""
         link = quote(f"slices/{path.stem}/{i:03}.md")
         lines.append(f"- [Part {i:03}{suffix}]({link})")

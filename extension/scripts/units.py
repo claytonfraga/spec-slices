@@ -1,0 +1,108 @@
+"""Bounded work orders derived from complete top-level Markdown task items."""
+import json
+from pathlib import Path
+import re
+
+TASK = re.compile(rb"^[-+*]\s+\[([ xX~])\]\s+(T\d+[a-zA-Z]*)\b")
+
+
+def items(raw, parser):
+    offsets = [0] + [m.end() for m in re.finditer(rb"\r\n?|\n", raw)]
+    if offsets[-1] != len(raw):
+        offsets.append(len(raw))
+    for token in parser.parse(raw.decode()):
+        if token.type == "list_item_open" and token.level == 1:
+            start, end = (offsets[i] for i in token.map)
+            match = TASK.match(raw[start:end])
+            if match:
+                yield match[2].decode(), match[1].decode(), start, end
+
+
+def ranges(raw, parser):
+    # Force boundaries on both sides of each open item, leaving nested content intact.
+    ends = {0, len(raw)}
+    for _, status, start, end in items(raw, parser):
+        if status == " ":
+            ends.update((start, end))
+    points = sorted(ends)
+    return zip(points, points[1:])
+
+
+def scenarios(folder, task):
+    """Derive one check per tagged scenario for a story's acceptance task."""
+    story = re.search(r"\[(US\d+)\]", task)
+    if not story or not re.search(r"\bE2E\b", task, re.I):
+        return []
+    name = story[1]
+    steps = []
+    for source in sorted(folder.rglob("*.feature")):
+        if not source.is_file() or source.resolve() != Path.cwd() / source:
+            continue
+        tag = None
+        for line in source.read_text(encoding="utf-8").splitlines():
+            if line.lstrip().startswith("@"):
+                found = re.search(rf"@({name}(?:-[\w-]+)?)(?=\s|$)", line)
+                if found:
+                    tag = found[1]
+            elif re.match(r"^\s*(?:Cenário|Scenario|Esquema do Cenário|Scenario Outline):", line):
+                if tag:
+                    steps.append([f"{tag} {line.strip()}", f"Verify all expectations in {source} @{tag}."])
+                tag = None
+            elif line.strip() and not line.lstrip().startswith("#"):
+                tag = None
+    if steps:
+        steps.append([f"Full acceptance for {name}", "Run the complete suite and check every required artifact."])
+    return steps
+
+
+def emit(args, api, review, count, capacity, validate):
+    folder = review.scope(args.feature)
+    if folder is None:
+        raise ValueError("No feature")
+    path = folder / "tasks.md"
+    raw = api.layout.read(path)
+    records = list(items(raw, api.MarkdownIt("commonmark").enable("table")))
+    key, dot, number = args.task.partition(".")
+    selected = [item for item in records if (item[1] == " " if key == "next" else item[0] == key)]
+    if not selected or (key != "next" and len(selected) != 1):
+        raise ValueError("Missing or ambiguous task")
+    task, status, start, end = selected[0]
+    if sum(row[0] == task for row in records) != 1:
+        raise ValueError("Duplicate task ID")
+    parts = api.layout.parts(path)
+    sources, offset = [], 0
+    for i, part in enumerate(parts or [raw], 1):
+        if offset < end and offset + len(part) > start:
+            sources.append(str(api.layout.directory(path)/f"{i:03}.md" if parts else path))
+        offset += len(part)
+    file = folder/"task-units.json"
+    if file.is_symlink():
+        raise ValueError("Unsafe unit definitions")
+    definitions = json.loads(file.read_bytes()) if file.exists() else {}
+    if not isinstance(definitions, dict):
+        raise ValueError("Expected a mapping from task IDs to units")
+    steps = definitions[task] if task in definitions else scenarios(folder, raw[start:end].decode())
+    if not isinstance(steps, list) or any(not isinstance(step, list) or len(step) != 2 or
+            any(not isinstance(x, str) or not x.strip() for x in step) for step in steps):
+        raise ValueError("Expected [action, check] pairs")
+    packet = dict(task=task, status=status, sources=sources, original=raw[start:end].decode())
+    if dot:
+        if not number.isdecimal() or not 1 <= int(number) <= len(steps):
+            raise ValueError("Invalid unit number")
+        action, check = steps[int(number)-1]
+        packet.update(unit=f"{task}.{number}", action=action, check=check, units=len(steps))
+    else:
+        packet["units"] = {f"{task}.{i}": action for i, (action, _) in enumerate(steps, 1)}
+    window = min(capacity, args.window if args.window is not None else capacity)
+    reserve = args.reserve if args.reserve is not None else window // 3
+    used = args.used or 0
+    if used < 0 or not 0 <= reserve < window:
+        raise ValueError("Invalid context settings")
+    limit = min(args.limit if args.limit is not None else 1800, window - reserve - used)
+    output = json.dumps(packet, ensure_ascii=False) + "\n"
+    if count(output.encode()) > limit:
+        raise ValueError("Task exceeds budget. Select a single unit or adjust --limit")
+    validate()
+    if api.layout.read(path) != raw:
+        raise ValueError("Task changed, retry")
+    print(output, end="")

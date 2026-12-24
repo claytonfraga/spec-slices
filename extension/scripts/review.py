@@ -99,7 +99,7 @@ def run(args, server, count, validate, api, progress):
         overhead = max(count(label(dict(source=p, start=len(api.layout.read(p)), end=len(api.layout.read(p)))))
                        for p in inputs())
         result = api.generate(model, window, count, used, reserve, validate=validate,
-                              inputs=inputs, ceiling=max(1, limit - overhead), progress=progress)
+                              inputs=inputs, task_pages=args.task_pages, ceiling=max(1, limit - overhead), progress=progress)
         files = json.loads(Path(result["manifest"]).read_bytes())["files"]
         progress("Checking page sizes and source integrity...")
         pages, ranges = [], {}

@@ -7,7 +7,7 @@ contract and an exception in the plan. Reading every document leaves less
 room for the conversation, the code and the next test result. Reading only
 the task risks losing the exception.
 
-Spec Slices 0.3.0 is an experimental extension for GitHub Spec Kit. It gives
+Spec Slices 0.4.0 is an experimental extension for GitHub Spec Kit. It gives
 the model a way to follow evidence across documents while keeping each
 request small enough to inspect. The goal is to preserve correct decisions
 as the available context shrinks. Lower token use alone cannot establish
@@ -103,7 +103,7 @@ the target Spec Kit project, run the installation command and confirm the
 source when prompted.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.3.0/spec-slices-0.3.0.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.4.0/spec-slices-0.4.0.zip
 specify extension info spec-slices
 ```
 
@@ -121,6 +121,45 @@ The extension uses public Spec Kit commands and events. It has no
 agent-specific runtime dependency. When the agent uses a different model,
 the local tokenizer may report a different count.
 
+### Task units and Pi
+
+Install the unpacked distribution from the target workspace with
+`specify extension add --dev /path/to/unpacked-extension --force`.
+Copy `.specify/extensions/spec-slices/pi/spec-slices.ts` into
+`~/.pi/agent/extensions/` and reload Pi. The adapter exports model metadata
+for shell calls during the current session, including model switches. It
+does not export credentials. Add this optional project configuration to
+`.specify/spec-slices.json` for standalone use with Pi and small task pages.
+
+```json
+{"harness":"pi","limit":1800,"task_pages":true}
+```
+
+Outside Pi this profile resolves the selected provider and model from
+Pi settings and models.json. Only a local HTTP llama-server is supported.
+The Pi adapter also accepts a private IPv4 address assigned to a local
+Linux interface, checked through iproute2. Explicit --url or SPEC_SLICES_URL
+selects the original loopback workflow. Model identity is checked before
+tokenization. The smaller of client and server context applies. With Pi,
+the default reserve includes the output allowance plus 2,048 tokens.
+Pass --used for a known conversation size when the harness lacks it.
+
+Open top-level task items in tasks.md get independent parts. The command
+`/speckit.spec-slices.task next` selects the first open task. Use
+`python3 .specify/extensions/spec-slices/scripts/slices.py --task T010.1`
+for one numbered unit. Commands read current source parts or restored files.
+The task status belongs to the original checkbox. This view does not track
+progress or mark work complete.
+
+The optional feature file `task-units.json` maps each task ID to ordered
+pairs of an action and a verifiable outcome, for example
+`{"T010":[["Return a book","Check that the return receipt contains the title"]]}`.
+For an E2E task with a story ID, the fallback uses matching scenario tags such as
+@US7-return in .feature files below the feature folder and adds a full-suite check. Other tasks without a
+mapping return the original item. Keep unit definitions aligned with the
+requirements when renumbering tasks. The review budget covers each output
+individually and does not limit the cumulative cost of an entire session.
+
 ### Upgrade
 
 Save changes to the installed extension. If the installed version already
@@ -128,7 +167,7 @@ uses editable parts, restore the complete documents first as described
 below. From the target project root, run
 
 ```sh
-specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.3.0/spec-slices-0.3.0.zip
+specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.4.0/spec-slices-0.4.0.zip
 specify extension info spec-slices
 ```
 

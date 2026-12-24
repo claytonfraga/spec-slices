@@ -2,7 +2,7 @@ schema_version: "1.0"
 extension:
   id: spec-slices
   name: Spec Slices
-  version: "0.3.0"
+  version: "0.4.0"
   description: Lossless, model-aware Markdown slices for local Spec Kit workflows
   author: "Clayton Vieira Fraga Filho (https://github.com/claytonfraga)"
 requires:
@@ -15,6 +15,9 @@ provides:
     - name: speckit.spec-slices.restore
       file: commands/speckit.spec-slices.restore.md
       description: Reassemble indexed Markdown before native operations
+    - name: speckit.spec-slices.task
+      file: commands/speckit.spec-slices.task.md
+      description: Read one task and its acceptance checks
 hooks:
   after_specify:
     command: speckit.spec-slices.sync

@@ -48,3 +48,6 @@ coverage. Never rely on stale pages. The original paths of divided documents are
 Edit only the linked parts and refresh after edits. Never edit the index.
 Before a native parser or generator needs full files, use
 speckit.spec-slices.restore. Review again after that operation. Resume that workflow after the hook.
+
+For a single task use speckit.spec-slices.task with the ID or next.
+Only edit the task in the source part returned by --task.
