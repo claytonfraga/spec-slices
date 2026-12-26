@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- Publish the Pi tarball using an explicit local path and exercise that path with a dry run before publishing.
+- Update installation, Gherkin and trusted publishing instructions.
+
 ## 0.6.0
 
 - Bootstrap a project-local Playwright-BDD suite from either package. Validate Portuguese Gherkin against shared steps and attach browser screenshots to each step.
