@@ -4,7 +4,7 @@
 
 ## Which command should I use?
 
-Version 0.4.0 keeps the existing sync and restore commands. The task
+Version 0.5.0 keeps the existing sync and restore commands. The task
 command is optional. Use it to inspect a smaller piece of work.
 
 | Goal | Pi command | What changes |
@@ -27,7 +27,7 @@ contract and an exception in the plan. Reading every document leaves less
 room for the conversation, the code and the next test result. Reading only
 the task risks losing the exception.
 
-Spec Slices 0.4.0 is an experimental extension for GitHub Spec Kit. It gives
+Spec Slices is an experimental extension for GitHub Spec Kit. It gives
 the model a way to follow evidence across documents while keeping each
 request small enough to inspect. The goal is to preserve correct decisions
 as the available context shrinks. Lower token use alone cannot establish
@@ -123,7 +123,7 @@ the target Spec Kit project, run the installation command and confirm the
 source when prompted.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.4.0/spec-slices-0.4.0.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.5.0/spec-slices-0.5.0.zip
 specify extension info spec-slices
 ```
 
@@ -144,16 +144,34 @@ adapter features. Other harnesses can call the CLI with an explicit tokenizer
 and context budget. The local tokenizer may report a different count for a
 model used by another harness.
 
-The installation URL above targets the published v0.4.0 prerelease. This
-README also describes changes on the current branch. Compare the release
-or pinned Git revision with the installed scripts and Pi adapter when
-checking which features are available.
+The installation URL above pins the 0.5.0 release. Check the installed scripts
+and Pi adapter against their release or Git revision when troubleshooting.
 
 ### Task units and Pi
 
-After [installation](#install-with-spec-kit), run these commands from the
-target project root to enable session detection in Pi. Repeat the copy
-after upgrading the extension and reload Pi.
+Install the adapter through the Pi package manager from the Git release tag:
+
+```sh
+pi install git:github.com/claytonfraga/spec-slices@v0.5.0
+```
+
+The Git install includes the Python sources. Install the following
+dependencies in the Python 3.10+ environment used to launch Pi, or use
+the matching Spec Kit extension ZIP, which includes the Python dependencies:
+
+```sh
+python3 -m pip install 'markdown-it-py>=3,<5'
+```
+
+Once the public npm package is available, `pi install npm:@claytonfraga/spec-slices`
+installs the adapter and its vendored Python runtime. It still requires
+Python 3.10+ and a supported local tokenizer. A Pi account is unnecessary
+for either Git or npm installation. Use one installation of the adapter
+at a time.
+
+For a manual adapter installation, start from the target repository root
+after [installing the Spec Kit extension](#install-with-spec-kit).
+Repeat the copy after upgrading the extension and restart Pi.
 
 ```sh
 mkdir -p ~/.pi/agent/extensions
@@ -161,10 +179,10 @@ cp .specify/extensions/spec-slices/pi/spec-slices.ts ~/.pi/agent/extensions/
 ```
 
 For a Pi-only installation, copy the release's scripts directory (including
-vendor) to `~/.pi/agent/spec-slices/scripts` alongside the global adapter
-installation above. When present this user runtime takes precedence for
-Pi queue commands across projects. Direct calls to project scripts remain
-unchanged. Reload Pi after updates.
+vendor) to `~/.pi/agent/spec-slices/scripts` alongside the standalone adapter
+installation above. A standalone adapter uses that runtime when available
+and otherwise uses the project-installed extension. A Pi package install
+uses the runtime from that same package. Reload Pi after updates.
 
 The adapter supplies model metadata to shell tools when a session starts
 and when the selected model changes. It does not export credentials.
@@ -236,9 +254,9 @@ The second call returns the original T010 text, the editable source path,
 the action “Issue a receipt” and its check. It omits T011 and the first
 unit's instructions. No extra checkbox or file is created for T010.2.
 The number after the dot is the one-based position in the list.
-The current branch recognizes IDs such as `T055-A` and `T055-B`, including
+Version 0.5.0 recognizes IDs such as `T055-A` and `T055-B`, including
 task labels in bold. The full ID is used in task lookup, index labels and
-scheduling. A unit of `T055-A` is selected as `T055-A.1`. The published
+scheduling. A unit of `T055-A` is selected as `T055-A.1`. The
 v0.4.0 package may require `--map T055-A` followed by `--page` to read a
 suffixed task.
 Record evidence separately. `next` keeps returning T010 while it remains
@@ -328,7 +346,7 @@ uses editable parts, restore the complete documents first as described
 below. From the target project root, run
 
 ```sh
-specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.4.0/spec-slices-0.4.0.zip
+specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.5.0/spec-slices-0.5.0.zip
 specify extension info spec-slices
 ```
 
@@ -612,6 +630,28 @@ sh tests/matrix.sh
 The matrix checks registration and removal for Codex, Claude Code,
 Antigravity and Pi configurations. Live agent behavior and end-to-end
 token savings require [paired acceptance tests](specs/001-adaptive-slices/acceptance.md).
+
+## Releasing for Spec Kit and Pi
+
+Open a release PR with matching versions in `extension/extension.yml`,
+`package.json` and `CITATION.cff`, plus a changelog entry. After it passes
+CI and lands on `main`, push an annotated `v<version>` Git tag. GitHub Actions
+reruns the tests, builds both the Spec Kit ZIP and the Pi npm tarball, and
+attaches them to the GitHub release. The tagged Git source is installable by Pi.
+
+For the first npm release, the maintainer of the `claytonfraga` npm scope
+needs an npm account and 2FA. Download the Pi tarball from the GitHub release,
+then run `npm login --registry=https://registry.npmjs.org` and
+`npm publish ./claytonfraga-spec-slices-0.5.0.tgz --access public`.
+After the package exists, open its npm settings, add a GitHub Actions trusted
+publisher with owner `claytonfraga`, repository `spec-slices`, workflow filename
+`release.yml` and allow `npm publish`. Set the GitHub Actions repository
+variable `NPM_PUBLISH_ENABLED=true` for future tags, or manually run the
+workflow on an unpublished release tag with `publish_npm=true`.
+Do not republish a version already present on npm. The trusted publisher
+uses short-lived OIDC credentials. The public npm package is discoverable
+in the [Pi package gallery](https://pi.dev/packages) via its `pi-package`
+keyword. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 
 ## Authorship and citation
 

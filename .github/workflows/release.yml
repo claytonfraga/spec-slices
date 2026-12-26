@@ -1,0 +1,108 @@
+name: Spec Slices CI and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish_npm:
+        description: Publish this existing release tag to npm using the configured trusted publisher
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Verify version and tag
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "$version" = "$(awk '/^  version:/ {gsub(/"/,"",$2); print $2}' extension/extension.yml)"
+          grep -Fx "version: \"$version\"" CITATION.cff
+          if [[ "$REF" == refs/tags/* ]]; then
+            test "$REF" = "refs/tags/v$version"
+            git merge-base --is-ancestor HEAD origin/main
+          fi
+      - name: Run Python and Pi tests
+        run: |
+          python3 -m pip install -r extension/requirements.txt
+          PYTHONPATH=extension python3 -B -m unittest discover -s extension/tests
+          node --test extension/tests/pi.test.mjs
+          python3 -B extension/tests/corpus.py
+          python3 -B extension/tests/portability.py
+      - name: Build and verify both packages
+        run: |
+          sh scripts/package.sh
+          sh scripts/package-pi.sh
+          sh scripts/check-pi-package.sh dist/*.tgz
+      - uses: actions/upload-artifact@v6
+        with:
+          name: spec-slices-packages
+          path: |
+            dist/*.zip
+            dist/*.tgz
+          if-no-files-found: error
+
+  github-release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: spec-slices-packages
+          path: dist
+      - name: Publish the tagged packages on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --json id >/dev/null 2>&1; then
+            gh release view "$TAG" --json assets
+          else
+            gh release create "$TAG" --verify-tag --title "Spec Slices ${TAG#v}" --generate-notes dist/*.zip dist/*.tgz
+          fi
+
+  npm-publish:
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') &&
+      ((github.event_name == 'push' && vars.NPM_PUBLISH_ENABLED == 'true') ||
+       (github.event_name == 'workflow_dispatch' && inputs.publish_npm))
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: spec-slices-packages
+          path: dist
+      - name: Publish to npm with OIDC
+        run: npm publish dist/*.tgz --access public

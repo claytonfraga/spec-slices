@@ -8,9 +8,11 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 
 type Assignment = { story: string, task: string, paths: string[] }
 type Worker = Assignment & { cwd: string, branch: string, provider: string, model: string, url: string }
-// A user installation can keep the runtime outside version-controlled projects.
+const bundled = fileURLToPath(new URL("../scripts/slices.py", import.meta.url))
 const personal = join(homedir(), ".pi/agent/spec-slices/scripts/slices.py")
-const script = existsSync(personal) ? personal : ".specify/extensions/spec-slices/scripts/slices.py"
+const project = ".specify/extensions/spec-slices/scripts/slices.py"
+// Package installs use their matching runtime. Standalone adapters use an installed copy.
+const script = existsSync(bundled) ? bundled : existsSync(personal) ? personal : project
 const resume = "python3 '" + script.replaceAll("'", "'\\''") + "' --task resume"
 const readTools = ["read", "find", "grep", "ls"]
 
