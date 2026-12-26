@@ -4,7 +4,7 @@
 
 ## Which command should I use?
 
-Version 0.5.0 keeps the existing sync and restore commands. The task
+Version 0.6.0 keeps the existing sync and restore commands. The task
 command is optional. Use it to inspect a smaller piece of work.
 
 | Goal | Pi command | What changes |
@@ -123,7 +123,7 @@ the target Spec Kit project, run the installation command and confirm the
 source when prompted.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.5.0/spec-slices-0.5.0.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.0/spec-slices-0.6.0.zip
 specify extension info spec-slices
 ```
 
@@ -144,7 +144,7 @@ adapter features. Other harnesses can call the CLI with an explicit tokenizer
 and context budget. The local tokenizer may report a different count for a
 model used by another harness.
 
-The installation URL above pins the 0.5.0 release. Check the installed scripts
+The installation URL above pins the 0.6.0 release. Check the installed scripts
 and Pi adapter against their release or Git revision when troubleshooting.
 
 ### Task units and Pi
@@ -152,7 +152,7 @@ and Pi adapter against their release or Git revision when troubleshooting.
 Install the adapter through the Pi package manager from the Git release tag:
 
 ```sh
-pi install git:github.com/claytonfraga/spec-slices@v0.5.0
+pi install git:github.com/claytonfraga/spec-slices@v0.6.0
 ```
 
 The Git install includes the Python sources. Install the following
@@ -346,7 +346,7 @@ uses editable parts, restore the complete documents first as described
 below. From the target project root, run
 
 ```sh
-specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.5.0/spec-slices-0.5.0.zip
+specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.0/spec-slices-0.6.0.zip
 specify extension info spec-slices
 ```
 
@@ -630,6 +630,43 @@ sh tests/matrix.sh
 The matrix checks registration and removal for Codex, Claude Code,
 Antigravity and Pi configurations. Live agent behavior and end-to-end
 token savings require [paired acceptance tests](specs/001-adaptive-slices/acceptance.md).
+
+## Executable Gherkin with Playwright-BDD
+
+From a project root run the starter once with Node 24. It refuses to
+overwrite an existing acceptance directory. For a Pi package use the
+extension/bdd/init.mjs file next to the bundled scripts directory.
+The Pi adapter provides its path to the agent.
+
+```sh
+node .specify/extensions/spec-slices/bdd/init.mjs
+cd acceptance
+npm ci
+npx playwright install chromium firefox
+npm run check
+BDD_BASE_URL=http://127.0.0.1:4173 npm test
+```
+
+Before checking, write a file such as specs/001-library/search.feature
+against an isolated test application. For example,
+
+```gherkin
+# language: pt
+Funcionalidade: Consulta
+  @US1-C01
+  Cenário: Consultar um livro
+    Dado que estou na página "/"
+    Quando preencho o campo "Título" com "Dom Casmurro"
+    E aciono o botão "Buscar"
+    Então devo ver o texto "Machado de Assis"
+```
+
+Use [US1] and BDD or E2E in the task. The task reader selects tagged
+scenarios. The pinned playwright-bdd generator interprets Gherkin and
+binds definitions before the browsers run. Missing or ambiguous steps
+must be fixed before execution. Read acceptance/README.md for fixtures,
+evidence and extension points. The starter does not provision the application.
+The runner dependencies are private to the consuming project.
 
 ## Releasing for Spec Kit and Pi
 

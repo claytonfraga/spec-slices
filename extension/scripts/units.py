@@ -31,7 +31,7 @@ def ranges(raw, parser):
 def scenarios(folder, task):
     """Derive one check per tagged scenario for a story's acceptance task."""
     story = re.search(r"\[(US\d+)\]", task)
-    if not story or not re.search(r"\bE2E\b", task, re.I):
+    if not story or not re.search(r"\b(?:E2E|BDD)\b", task, re.I):
         return []
     name = story[1]
     steps = []
@@ -46,7 +46,11 @@ def scenarios(folder, task):
                     tag = found[1]
             elif re.match(r"^\s*(?:Cenário|Scenario|Esquema do Cenário|Scenario Outline):", line):
                 if tag:
-                    steps.append([f"{tag} {line.strip()}", f"Verify all expectations in {source} @{tag}."])
+                    check = f"Verify all expectations in {source} @{tag}."
+                    if Path("acceptance/README.md").is_file():
+                        check += (" Reuse acceptance/steps. Run npm --prefix acceptance run check"
+                                  f" then npm --prefix acceptance test -- --grep '@{tag}(?![\\w-])'.")
+                    steps.append([f"{tag} {line.strip()}", check])
                 tag = None
             elif line.strip() and not line.lstrip().startswith("#"):
                 tag = None
