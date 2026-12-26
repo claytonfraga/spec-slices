@@ -2,8 +2,8 @@ schema_version: "1.0"
 extension:
   id: spec-slices
   name: Spec Slices
-  version: "0.6.1"
-  description: Lossless, model-aware Markdown slices for local Spec Kit workflows
+  version: "0.7.0"
+  description: Lossless Markdown slices, focused context and local checkpoints for Spec Kit
   author: "Clayton Vieira Fraga Filho (https://github.com/claytonfraga)"
 requires:
   speckit_version: ">=1.4.9"

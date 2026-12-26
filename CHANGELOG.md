@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+- Build token-budgeted work orders with exact references, dependency expansion, BM25 and source ranges.
+- Keep local SQLite checkpoints and searchable episodes scoped by workspace and feature. Recheck task identity, revision, inputs and evidence before resuming.
+- Add `/slice-focus`, `/slice-next` and `/slice-flow` for focused work and guarded serial session handoffs.
+- Compact older tool results in focused model input while retaining original session records. Summarize logs offline with `--compact`.
+- Keep the 0.6.1 Markdown format, existing commands, scheduler and BDD starter. No model or server settings are changed.
+
 ## 0.6.1
 
 - Publish the Pi tarball using an explicit local path and exercise that path with a dry run before publishing.

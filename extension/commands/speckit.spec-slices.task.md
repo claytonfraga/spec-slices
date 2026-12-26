@@ -34,3 +34,13 @@ Gherkin using existing expressions from acceptance/steps. Check with
 npm --prefix acceptance run check and run npm --prefix acceptance test
 against the isolated app. Do not create per-scenario scripts. If requested,
 initialize once with node .specify/extensions/spec-slices/bdd/init.mjs.
+
+For an opt-in work order that includes the latest applicable checkpoint and
+ranked references, run the following command from the project root.
+
+    python3 .specify/extensions/spec-slices/scripts/slices.py --context --limit 6000
+
+The original Markdown and project gates govern completion. A stale checkpoint
+requires revalidation. Preserve the result and evidence before handing off.
+In interactive Pi, use /slice-focus for one unit or /slice-flow for a sequence
+of guarded session handoffs when the user requests continued execution.

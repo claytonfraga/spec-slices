@@ -1,5 +1,6 @@
 """Lossless Spec Kit slices. Run at the workspace root."""
 import argparse
+import sqlite3
 import subprocess
 import hashlib
 import json
@@ -265,6 +266,14 @@ def execute():
                          help="plan a bounded batch of independent stories without launching workers")
     parser.add_argument("--agent-workers", type=int, help="available isolated workers in the calling agent")
     actions.add_argument("--task", help="show a task or one unit, e.g. next, resume, T010 or T010.2")
+    actions.add_argument("--context", action="store_true", help="budget a focused work order with local checkpoints")
+    actions.add_argument("--checkpoint", choices=["active", "blocked", "verified"], help="save progress offline")
+    actions.add_argument("--episode", metavar="TEXT", help="record a short lesson offline")
+    actions.add_argument("--history", metavar="QUERY", help="search local events offline")
+    actions.add_argument("--compact", action="store_true", help="summarize stdin without storing raw logs")
+    parser.add_argument("--note", help="next step, blocker or verification summary")
+    parser.add_argument("--expect", help="require this current unit ID (or task ID for unsplit tasks)")
+    parser.add_argument("--source", action="append", default=[], help="additional input file to hash")
     parser.add_argument("--after", metavar="UNIT", help="resume after this verified unit of the first open task")
     parser.add_argument("--evidence", metavar="FILE", help="project-relative evidence file for --after")
     actions.add_argument("--restore", action="store_true", help="restore all indexed Markdown offline")
@@ -286,6 +295,12 @@ def execute():
     parser.add_argument("--review-id",
                         help="use the ID returned by --review")
     args = parser.parse_args()
+    if __package__:
+        from . import runtime
+    else:
+        import runtime
+    if runtime.handle(args, parser, sys.modules[__name__]):
+        return
     if args.agent_workers is not None and (not args.schedule or args.agent_workers < 1):
         parser.error("--agent-workers requires --schedule and a positive capacity")
     if args.schedule and (args.find is not None or args.limit is not None):
@@ -395,5 +410,5 @@ if __name__ == "__main__":
         sys.exit(130)
     except URLError as error:
         sys.exit(f"Spec Slices | Error | {error}. Check llama-server and SPEC_SLICES_URL.")
-    except (ValueError, KeyError, OSError) as error:
+    except (ValueError, KeyError, OSError, sqlite3.Error) as error:
         sys.exit(f"Spec Slices | Error | {error}")

@@ -163,3 +163,173 @@ test("worker guards the model, worktree, lexical path, symlinks, shell and recur
   assert.ok(check("bash", "src/x").block)
   assert.ok(check("edit", "src/x", { ...model, id: "other" }).block)
 })
+
+const first = { packet: { task: "T003", unit: "T003.1", check: "Confirm compilation" } }
+const second = { packet: { task: "T003", unit: "T003.2" } }
+const result = (text, isError = false) => ({
+  role: "toolResult", toolName: "bash", toolCallId: "fixture", content: [{ type: "text", text }], isError,
+})
+
+// The real runtime tears down all old handlers before setup and withSession.
+function focus(t, queue, options = {}) {
+  const saved = process.env.SPEC_SLICES_PI
+  t.after(() => {
+    if (saved === undefined) delete process.env.SPEC_SLICES_PI
+    else process.env.SPEC_SLICES_PI = saved
+  })
+  const calls = [], prompts = [], notifications = [], sessions = [], commands = []
+  let pending
+  function create(entries = []) {
+    const hooks = {}
+    const ctx = {
+      cwd: process.cwd(), model, isIdle: () => true, isProjectTrusted: () => !options.untrusted,
+      sessionManager: { getEntries: () => entries }, getContextUsage: () => ({ tokens: 42 }),
+      hasPendingMessages: () => false, ui: { notify: value => notifications.push(value) },
+      async newSession({ setup, withSession, parentSession }) {
+        assert.equal(parentSession, undefined)
+        if (options.cancel) return { cancelled: true }
+        hooks.session_shutdown()
+        const records = []
+        await setup({ appendCustomEntry(customType, data) { records.push({ type: "custom", customType, data }) } })
+        const next = create(records)
+        await withSession({ ...next.ctx, sendUserMessage: next.dispatch })
+        return { cancelled: false }
+      },
+    }
+    function dispatch(value, opts) {
+      assert.equal(sessions.at(-1).ctx, ctx, "stale Pi instance")
+      if (!opts?.expandPromptTemplates) return prompts.push(value)
+      commands.push(value)
+      return hooks[value.slice(1)]("", ctx)
+    }
+    install({
+      on(name, fn) { hooks[name] = fn },
+      registerCommand(name, command) { hooks[name] = command.handler },
+      sendUserMessage(value, opts) {
+        if (opts?.expandPromptTemplates) pending = Promise.resolve().then(() => dispatch(value, opts))
+        else dispatch(value, opts)
+      },
+      async exec(command, args) {
+        calls.push([command, ...args])
+        if (args[1] === "--episode") return {
+          code: options.episodeFailure ? 1 : 0, stdout: "{}", stderr: options.episodeError ?? "",
+        }
+        return { code: 0, stdout: JSON.stringify(queue.shift()), truncated: options.truncated }
+      },
+    })
+    const session = { ctx, hooks, dispatch }
+    sessions.push(session)
+    hooks.session_start({ reason: entries.length ? "new" : "startup" }, ctx)
+    return session
+  }
+  create()
+  const latest = () => sessions.at(-1)
+  const run = (mode, args = "") => latest().hooks["slice-" + mode](args, latest().ctx)
+  const end = async (id = "T003.1", tools = [result("ok")], aborted = false) => {
+    const { hooks, ctx } = latest()
+    await hooks.turn_end({ message: { role: "assistant", stopReason: "toolUse" }, toolResults: tools }, ctx)
+    await hooks.turn_end({ message: { role: "assistant", stopReason: "stop",
+      content: [{ type: "text", text: "SLICE COMPLETE " + id }] }, toolResults: [] }, ctx)
+    hooks.agent_settled({ aborted }, ctx)
+    await pending
+  }
+  return { sessions, prompts, commands, calls, notifications, latest, run, end }
+}
+
+test("focus uses a bounded packet and projects only older successful text tools without mutating history", async t => {
+  const f = focus(t, [first])
+  const { hooks } = f.latest()
+  assert.equal(hooks.session_before_compact, undefined)
+  const raw = "sensitive log ".repeat(200)
+  const messages = [result(raw), result(raw, true), ...Array.from({ length: 4 }, () => result(raw))]
+  assert.equal(hooks.context({ messages }), undefined)
+  await f.run("focus", "Keep migrations manual.")
+  assert.equal(f.calls[0][0], "python3")
+  assert.deepEqual(f.calls[0].slice(2), ["--context", "--limit", "6000"])
+  assert.match(f.prompts[0], /--expect T003\.1 --checkpoint/)
+  assert.match(f.prompts[0], /Keep migrations manual\./)
+  assert.match(f.prompts[0], /Confirm compilation/)
+  const projected = hooks.context({ messages }).messages
+  assert.match(projected[0].content[0].text, /sha256:[a-f0-9]{64}/)
+  assert.equal(messages[0].content[0].text, raw)
+  assert.deepEqual(projected.slice(1), messages.slice(1))
+  await f.end("T003.1", [result(raw), result("private failure", true)])
+  assert.equal(f.calls[1][2], "--episode")
+  assert.deepEqual(f.calls[1].slice(4), ["--expect", "T003.1"])
+  assert.ok(f.calls[1][3].length < 256)
+  assert.doesNotMatch(f.calls[1][3], /sensitive|private/)
+  assert.match(f.calls[1][3], /error sha256:/)
+  assert.equal(hooks.context({ messages }), undefined)
+  assert.deepEqual(f.commands, [])
+})
+
+test("next uses replacement commands and does not run after cancellation", async t => {
+  const f = focus(t, [first])
+  await f.run("next", "Do not deploy.")
+  assert.equal(f.sessions.length, 2)
+  assert.deepEqual(f.commands, ["/slice-focus"])
+  assert.match(f.prompts[0], /Do not deploy\./)
+  const cancel = focus(t, [first], { cancel: true })
+  await cancel.run("next")
+  assert.equal(cancel.calls.length, 0)
+  assert.equal(cancel.prompts.length, 0)
+})
+
+test("flow rotates on progress, keeps user constraints, handles parent review and stops on an empty queue", async t => {
+  const review = { packet: { ...second.packet, review_parent: true } }
+  const f = focus(t, [first, second, second, review, review, { done: true }])
+  await f.run("flow", "No network.")
+  await f.end()
+  await f.end("T003.2")
+  await f.end("T003.2")
+  assert.equal(f.sessions.length, 3)
+  assert.equal(f.prompts.length, 3)
+  assert.ok(f.prompts.every(p => p.includes("No network.")))
+  assert.match(f.prompts[2], /"review_parent":true/)
+  assert.match(f.notifications.at(-1), /no open tasks/)
+  assert.deepEqual(f.commands, ["/slice-next", "/slice-flow", "/slice-next", "/slice-flow", "/slice-next"])
+})
+
+test("flow fails closed on invalid, blocked, stale, interrupted, failed, or unchanged work", async t => {
+  for (const [queue, opts] of [
+    [[first], { untrusted: true }], [[first], { truncated: true }],
+    [[{ packet: { task: "T003; touch x" } }]], [[{ ...first, checkpoint: { status: "blocked" } }]],
+    [[{ ...first, checkpoint: { status: "verified", valid: false } }]],
+  ]) {
+    const f = focus(t, queue, opts)
+    await f.run("flow")
+    assert.equal(f.prompts.length, 0)
+  }
+  for (const args of [["T002"], ["T003.1", []], ["T003.1", [result("failure", true)]],
+      ["T003.1", [result("ok")], true], ["T003.1", [result("x".repeat(2048))]]]) {
+    const f = focus(t, [first, second, second], { episodeFailure: true })
+    await f.run("flow")
+    await f.end(...args)
+    assert.equal(f.sessions.length, 1)
+  }
+  const same = focus(t, [first, first])
+  await same.run("flow")
+  await same.end()
+  assert.match(same.notifications.at(-1), /no forward progress/)
+  const changed = focus(t, [first, second, first])
+  await changed.run("flow")
+  await changed.end()
+  assert.equal(changed.prompts.length, 1)
+  const interrupted = focus(t, [first, second, second])
+  await interrupted.run("flow")
+  interrupted.latest().hooks.input({ source: "interactive" })
+  await interrupted.end()
+  assert.deepEqual(interrupted.commands, [])
+})
+
+test("late episode writes never follow a changed queue or prevent confirmed progress", async t => {
+  const f = focus(t, [first, second, second], {
+    episodeFailure: true,
+    episodeError: "Spec Slices | Error | Queue changed or incorrect ID. Expected T003.2. Read --context again.",
+  })
+  await f.run("flow")
+  await f.end("T003.1", [result("x".repeat(2048))])
+  assert.equal(f.sessions.length, 2)
+  assert.deepEqual(f.calls.filter(c => c[2] === "--episode").map(c => c.at(-1)), ["T003.1"])
+  assert.match(f.prompts[1], /revalidate each earlier proof/)
+})
