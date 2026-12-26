@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- Bootstrap a project-local Playwright-BDD suite from either package. Validate Portuguese Gherkin against shared steps and attach browser screenshots to each step.
+- Guide Pi and Spec Kit acceptance tasks through generation, validation and execution. Verify the packaged starter in CI.
+
 ## 0.5.0
 
 - Preserve complete hyphenated task IDs and recognize bold Markdown task labels across lookup, indexes, scheduling and the Pi adapter.

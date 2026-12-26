@@ -193,6 +193,8 @@ export default function (pi: ExtensionAPI) {
         resume + ". " +
         "For a verified prior unit, add --after UNIT --evidence FILE using current project evidence. " +
         "Work on one unit at a time and record its check, evidence and next ID. " +
+        "For BDD, reuse acceptance/steps and validate .feature files with npm --prefix acceptance run check. " +
+        "To initialize a new suite on request use node " + JSON.stringify(join(script, "../../bdd/init.mjs")) + ". " +
         "Honor explicit selectors, scope and project validation rules.",
     }
   })

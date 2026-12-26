@@ -53,6 +53,10 @@ jobs:
           sh scripts/package.sh
           sh scripts/package-pi.sh
           sh scripts/check-pi-package.sh dist/*.tgz
+      - name: Verify packaged BDD starter in Chromium and Firefox
+        run: |
+          npx --yes playwright@1.66.1 install --with-deps chromium firefox
+          sh scripts/check-bdd.sh dist/*.tgz
       - uses: actions/upload-artifact@v6
         with:
           name: spec-slices-packages
@@ -105,4 +109,4 @@ jobs:
           name: spec-slices-packages
           path: dist
       - name: Publish to npm with OIDC
-        run: npm publish dist/*.tgz --access public
+        run: npm publish dist/*.tgz --access public --provenance --ignore-scripts

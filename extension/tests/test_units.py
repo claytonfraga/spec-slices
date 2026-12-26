@@ -98,6 +98,16 @@ class TaskViews(unittest.TestCase):
         self.assertIn("US7-return", json.loads(self.invoke("--task","T014.1"))["check"])
         self.assertEqual(json.loads(self.invoke("--task","T014.2"))["units"], 2)
 
+    def test_bdd_starter(self):
+        self.tasks.write_text("- [ ] T014 [US7] BDD\n")
+        Path("acceptance").mkdir()
+        Path("acceptance/README.md").touch()
+        (self.tasks.parent/"livro.feature").write_text(
+            "# language: pt\n@US7-C01\nEsquema do Cenário: Busca\n")
+        check = json.loads(self.invoke("--task", "T014.1"))["check"]
+        self.assertIn("npm --prefix acceptance run check", check)
+        self.assertIn("--grep '@US7-C01(", check)
+
     def test_active_pi_overrides_disk(self):
         Path(".specify/spec-slices.json").write_text('{"harness":"pi"}')
         with patch.dict(os.environ, SPEC_SLICES_PI=json.dumps(dict(model="fixture", url="http://127.0.0.1:8080/v1",
