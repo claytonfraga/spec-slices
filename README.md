@@ -152,6 +152,12 @@ mkdir -p ~/.pi/agent/extensions
 cp .specify/extensions/spec-slices/pi/spec-slices.ts ~/.pi/agent/extensions/
 ```
 
+For a Pi-only installation, copy the release's scripts directory (including
+vendor) to `~/.pi/agent/spec-slices/scripts` alongside the global adapter
+installation above. When present this user runtime takes precedence for
+Pi queue commands across projects. Direct calls to project scripts remain
+unchanged. Reload Pi after updates.
+
 The adapter supplies model metadata to shell tools when a session starts
 and when the selected model changes. It does not export credentials.
 To enable task pages and use Pi settings outside a session, merge these

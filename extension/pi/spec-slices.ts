@@ -1,14 +1,17 @@
 // Pi launches shell tools as children of this process. Never export headers or keys.
 import { createHash } from "node:crypto"
-import { lstatSync, mkdtempSync, realpathSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, lstatSync, mkdtempSync, realpathSync } from "node:fs"
+import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent"
 
 type Assignment = { story: string, task: string, paths: string[] }
 type Worker = Assignment & { cwd: string, branch: string, provider: string, model: string, url: string }
-const script = ".specify/extensions/spec-slices/scripts/slices.py"
+// A user installation can keep the runtime outside version-controlled projects.
+const personal = join(homedir(), ".pi/agent/spec-slices/scripts/slices.py")
+const script = existsSync(personal) ? personal : ".specify/extensions/spec-slices/scripts/slices.py"
+const resume = "python3 '" + script.replaceAll("'", "'\\''") + "' --task resume"
 const readTools = ["read", "find", "grep", "ls"]
 
 function literal(path: unknown): path is string {
@@ -65,7 +68,7 @@ function restrictWorker(pi: ExtensionAPI, worker: Worker) {
 }
 
 async function dispatch(pi: ExtensionAPI, ctx: ExtensionContext) {
-  const serial = "Spec Slices: use one agent and --task resume."
+  const serial = "Spec Slices: use one agent and run " + resume + "."
   if (!ctx.isProjectTrusted?.() || !ctx.model || process.platform !== "linux") return serial
   const { provider, id: model, baseUrl: url } = ctx.model
   const execute = async (command: string, args: string[], cwd = ctx.cwd, timeout = 30000) => {
@@ -156,7 +159,12 @@ export default function (pi: ExtensionAPI) {
     running = true
     try {
       update(ctx)
-      return await dispatch(pi, ctx)
+      const result = await dispatch(pi, ctx)
+      return result + "\nRespect project rules and preserve work in progress. " +
+        "Deliver one usable increment at a time. Validate existing evidence before resuming. " +
+        "Run focused checks and regression on the integrated candidate. " +
+        "Never deploy without authorization. Report results, blockers and the next step. " +
+        "Stop after the first increment or a blocker."
     } finally { running = false }
   }
   pi.registerCommand("slice-run", {
@@ -180,7 +188,7 @@ export default function (pi: ExtensionAPI) {
     return {
       systemPrompt: event.systemPrompt +
         "\nWhen asked to implement the Spec Slices queue, inspect the first open task with " +
-        "python3 .specify/extensions/spec-slices/scripts/slices.py --task resume. " +
+        resume + ". " +
         "For a verified prior unit, add --after UNIT --evidence FILE using current project evidence. " +
         "Work on one unit at a time and record its check, evidence and next ID. " +
         "Honor explicit selectors, scope and project validation rules.",
