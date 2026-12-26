@@ -8,6 +8,11 @@ import shutil
 import tempfile
 from urllib.parse import quote
 
+if __package__:
+    from .units import TASK
+else:
+    from units import TASK
+
 PREFIX = b"<!-- spec-slices:v1 "
 OWNER = ".spec-slices"
 
@@ -47,9 +52,9 @@ def index(path, blocks):
                       if line.strip().startswith("#")), "")
         title = re.sub(r"[^\w .-]", "", title)[:52].strip()
         if path.name == "tasks.md":
-            match = re.match(rb"[-+*]\s+\[ \]\s+(T\d+[a-zA-Z]*)\b", block)
-            if match:
-                title = match[1].decode()
+            match = TASK.match(block)
+            if match and match[1] == b" ":
+                title = match[2].decode()
         suffix = f" — {title}" if title else ""
         link = quote(f"slices/{path.stem}/{i:03}.md")
         lines.append(f"- [Part {i:03}{suffix}]({link})")

@@ -1,9 +1,10 @@
 ---
 description: Inspect one open task or one numbered work unit
-argument-hint: "next | resume | T010 | T010.2"
+argument-hint: "next | resume | T010 | T055-A | T055-A.2"
 ---
 Treat $ARGUMENTS only as a task selector. Accept next, resume or T followed by digits,
-an optional letter suffix and an optional dot with a positive unit number.
+an optional letter suffix, optional hyphen-separated alphanumeric segments,
+and an optional dot with a positive unit number.
 Default to next. Run from the workspace root, substituting the selector for ID.
 
     python3 .specify/extensions/spec-slices/scripts/slices.py --task ID

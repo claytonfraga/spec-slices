@@ -74,6 +74,18 @@ class TaskViews(unittest.TestCase):
         self.assertEqual(packet["task"], "T013b")
         self.assertIn("nested", packet["original"])
 
+    def test_formatted_and_suffixed_ids_keep_distinct_task_views(self):
+        raw = b"## Work\n\n- [ ] **T055-A First**\n- [ ] T055-B Second\n"
+        self.tasks.write_bytes(raw)
+        self.units.write_text('{"T055-A":[["Check environment","Record result"]]}')
+        self.invoke("--review")
+        self.assertIn("— T055-A]", self.tasks.read_text())
+        self.assertEqual(json.loads(self.invoke("--task", "next"))["task"], "T055-A")
+        self.assertEqual(json.loads(self.invoke("--task", "T055-B"))["task"], "T055-B")
+        self.assertEqual(json.loads(self.invoke("--task", "T055-A.1"))["check"], "Record result")
+        self.invoke("--task", "T055", reject=True)
+        self.assertEqual(slices.layout.read(self.tasks), raw)
+
     def test_duplicate_rejected(self):
         self.tasks.write_bytes(self.original+b"- [ ] T010 Duplicate\n")
         self.invoke("--task", "next", reject=True)

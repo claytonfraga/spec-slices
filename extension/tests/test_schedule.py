@@ -34,6 +34,12 @@ class StorySchedule(unittest.TestCase):
         self.policy.write_text(json.dumps(dict(enabled=True, max_workers=3, stories=self.rows) | config))
         return schedule.plan(self.folder, **self.inputs)
 
+    def test_distinct_hyphenated_task_ids_are_scheduled(self):
+        raw = self.tasks.read_text().replace("T001", "T055-A").replace("T002", "T055-B")
+        self.tasks.write_text(raw.replace("T055-A [US1] Loans", "**T055-A [US1] Loans**"))
+        self.rows[0]["tasks"] = ["T055-A", "T055-B"]
+        self.assertEqual([item["task"] for item in self.run_plan()["assignments"]], ["T055-A", "T003"])
+
     def test_reads_sliced_order_and_one_task_per_story(self):
         raw = self.tasks.read_bytes()
         layout.replace(self.tasks, raw, raw.splitlines(keepends=True))
