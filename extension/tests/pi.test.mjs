@@ -50,7 +50,7 @@ const model = { id: "local", provider: "fixture", baseUrl: "http://localhost:808
 const plan = {
   mode: "parallel", workers: 2, model: model.id,
   assignments: [
-    { story: "US1", task: "T001", paths: ["src/a/"] },
+    { story: "US1", task: "T055-A", paths: ["src/a/"] },
     { story: "US2", task: "T002", paths: ["src/b"] },
   ],
 }

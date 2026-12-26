@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import re
 
-TASK = re.compile(rb"^[-+*]\s+\[([ xX~])\]\s+(T\d+[a-zA-Z]*)\b")
+TASK = re.compile(rb"^[-+*][ \t]+\[([ xX~])\][ \t]+(?:\*\*)?(T[0-9]+[A-Za-z]*(?:-[A-Za-z0-9]+)*)(?=[ \t\r\n*:]|$)")
 
 
 def items(raw, parser):

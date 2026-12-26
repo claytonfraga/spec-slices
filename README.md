@@ -137,9 +137,17 @@ loopback port 8080 first and 18080 if the connection is refused. Set
 export SPEC_SLICES_URL=http://127.0.0.1:18080
 ```
 
-The extension uses public Spec Kit commands and events. It has no
-agent-specific runtime dependency. When the agent uses a different model,
-the local tokenizer may report a different count.
+The core CLI can be called from any harness with a shell. Spec Kit
+slash commands and events depend on the selected integration. Automatic
+session metadata, the repeated-read reminder and worker dispatch are Pi
+adapter features. Other harnesses can call the CLI with an explicit tokenizer
+and context budget. The local tokenizer may report a different count for a
+model used by another harness.
+
+The installation URL above targets the published v0.4.0 prerelease. This
+README also describes changes on the current branch. Compare the release
+or pinned Git revision with the installed scripts and Pi adapter when
+checking which features are available.
 
 ### Task units and Pi
 
@@ -228,6 +236,11 @@ The second call returns the original T010 text, the editable source path,
 the action “Issue a receipt” and its check. It omits T011 and the first
 unit's instructions. No extra checkbox or file is created for T010.2.
 The number after the dot is the one-based position in the list.
+The current branch recognizes IDs such as `T055-A` and `T055-B`, including
+task labels in bold. The full ID is used in task lookup, index labels and
+scheduling. A unit of `T055-A` is selected as `T055-A.1`. The published
+v0.4.0 package may require `--map T055-A` followed by `--page` to read a
+suffixed task.
 Record evidence separately. `next` keeps returning T010 while it remains
 the first open task. Close the parent only after all original criteria pass.
 

@@ -27,7 +27,7 @@ function independent(pair: Assignment[]) {
   if (!Array.isArray(pair) || pair.length !== 2) return false
   for (const item of pair) {
     if (!item || typeof item.story !== "string" || typeof item.task !== "string") return false
-    if (!/^[a-zA-Z0-9_-]+$/.test(item.story) || !/^T[0-9]+[a-zA-Z]*$/.test(item.task)) return false
+    if (!/^[a-zA-Z0-9_-]+$/.test(item.story) || !/^T[0-9]+[A-Za-z]*(?:-[A-Za-z0-9]+)*$/.test(item.task)) return false
     if (!Array.isArray(item.paths) || !item.paths.length || item.paths.some(p => typeof p !== "string")) return false
     item.paths = item.paths.map(path => path.replace(/\/$/, ""))
     if (!item.paths.every(literal)) return false
