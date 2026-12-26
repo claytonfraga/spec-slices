@@ -1,11 +1,12 @@
 # Spec Slices
 
-[Install](#install-with-spec-kit) · [Pi setup](#task-units-and-pi) · [Before and after](#before-and-after-one-task) · [Run a review](#run-a-review)
+[Install](#install-with-spec-kit) · [Pi setup](#task-units-and-pi) · [BDD](#executable-gherkin-with-playwright-bdd) · [Before and after](#before-and-after-one-task) · [Run a review](#run-a-review)
 
 ## Which command should I use?
 
-Version 0.6.0 keeps the existing sync and restore commands. The task
-command is optional. Use it to inspect a smaller piece of work.
+Version 0.6.1 includes an optional Playwright-BDD starter to the Spec Kit and
+Pi packages. Use sync and restore for documents, task for one work unit,
+and the starter to run tagged Gherkin scenarios in two browsers.
 
 | Goal | Pi command | What changes |
 |---|---|---|
@@ -123,7 +124,7 @@ the target Spec Kit project, run the installation command and confirm the
 source when prompted.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.0/spec-slices-0.6.0.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.1/spec-slices-0.6.1.zip
 specify extension info spec-slices
 ```
 
@@ -144,30 +145,33 @@ adapter features. Other harnesses can call the CLI with an explicit tokenizer
 and context budget. The local tokenizer may report a different count for a
 model used by another harness.
 
-The installation URL above pins the 0.6.0 release. Check the installed scripts
+The installation URL above pins the 0.6.1 release. Check the installed scripts
 and Pi adapter against their release or Git revision when troubleshooting.
 
 ### Task units and Pi
 
-Install the adapter through the Pi package manager from the Git release tag:
+Install the [public Pi package](https://www.npmjs.com/package/@claytonfraga/spec-slices)
+and verify that it appears in the package list.
 
 ```sh
-pi install git:github.com/claytonfraga/spec-slices@v0.6.0
+pi install npm:@claytonfraga/spec-slices
+pi list
 ```
 
-The Git install includes the Python sources. Install the following
-dependencies in the Python 3.10+ environment used to launch Pi, or use
-the matching Spec Kit extension ZIP, which includes the Python dependencies:
+The npm tarball bundles the Python modules needed by the extension.
+Provide Python 3.10+ and a supported local tokenizer for review. No npm
+login is needed for public installation. To pin this release, use
+`pi install npm:@claytonfraga/spec-slices@0.6.1`. Use one adapter at a time.
+Move any manually copied `spec-slices.ts` out of Pi's extensions directory
+before restarting Pi. Keep the Spec Kit ZIP if you use its commands and hooks.
+
+For a source installation from the release tag, install the Python
+dependencies in the environment used to launch Pi.
 
 ```sh
 python3 -m pip install 'markdown-it-py>=3,<5'
+pi install git:github.com/claytonfraga/spec-slices@v0.6.1
 ```
-
-Once the public npm package is available, `pi install npm:@claytonfraga/spec-slices`
-installs the adapter and its vendored Python runtime. It still requires
-Python 3.10+ and a supported local tokenizer. A Pi account is unnecessary
-for either Git or npm installation. Use one installation of the adapter
-at a time.
 
 For a manual adapter installation, start from the target repository root
 after [installing the Spec Kit extension](#install-with-spec-kit).
@@ -254,7 +258,7 @@ The second call returns the original T010 text, the editable source path,
 the action “Issue a receipt” and its check. It omits T011 and the first
 unit's instructions. No extra checkbox or file is created for T010.2.
 The number after the dot is the one-based position in the list.
-Version 0.5.0 recognizes IDs such as `T055-A` and `T055-B`, including
+Since 0.5.0 the extension recognizes IDs such as `T055-A` and `T055-B`, including
 task labels in bold. The full ID is used in task lookup, index labels and
 scheduling. A unit of `T055-A` is selected as `T055-A.1`. The
 v0.4.0 package may require `--map T055-A` followed by `--page` to read a
@@ -292,7 +296,7 @@ adapter and reload Pi to enable this behavior.
 
 **Where units come from.** The extension reads the ordered action and check
 pairs from the feature's optional `task-units.json`. Keep this file aligned
-with task IDs when editing the plan. For an unmapped E2E task marked with
+with task IDs when editing the plan. For an unmapped BDD or E2E task marked with
 a story ID such as `[US7]`, the extension looks for matching scenario tags
 such as `@US7-return` in `.feature` files below the feature folder. If it
 finds matches, it adds a final full-suite check. Other unmapped tasks return
@@ -346,7 +350,7 @@ uses editable parts, restore the complete documents first as described
 below. From the target project root, run
 
 ```sh
-specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.0/spec-slices-0.6.0.zip
+specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.1/spec-slices-0.6.1.zip
 specify extension info spec-slices
 ```
 
@@ -633,22 +637,21 @@ token savings require [paired acceptance tests](specs/001-adaptive-slices/accept
 
 ## Executable Gherkin with Playwright-BDD
 
-From a project root run the starter once with Node 24. It refuses to
-overwrite an existing acceptance directory. For a Pi package use the
-extension/bdd/init.mjs file next to the bundled scripts directory.
-The Pi adapter provides its path to the agent.
+Initialize once from the project root with Node 24. With the npm
+package installed in your Pi profile, run the first command below.
+For Spec Kit use `node .specify/extensions/spec-slices/bdd/init.mjs` instead.
+The starter refuses to overwrite an existing `acceptance/` directory.
 
 ```sh
-node .specify/extensions/spec-slices/bdd/init.mjs
+node "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/npm/node_modules/@claytonfraga/spec-slices/extension/bdd/init.mjs"
 cd acceptance
 npm ci
 npx playwright install chromium firefox
-npm run check
-BDD_BASE_URL=http://127.0.0.1:4173 npm test
 ```
 
-Before checking, write a file such as specs/001-library/search.feature
-against an isolated test application. For example,
+Read `acceptance/steps/web.ts` and use its expressions in a tagged
+feature under the project's `specs/` tree. For example, create
+`specs/001-library/search.feature` for an app with the following controls.
 
 ```gherkin
 # language: pt
@@ -661,12 +664,26 @@ Funcionalidade: Consulta
     Então devo ver o texto "Machado de Assis"
 ```
 
-Use [US1] and BDD or E2E in the task. The task reader selects tagged
-scenarios. The pinned playwright-bdd generator interprets Gherkin and
-binds definitions before the browsers run. Missing or ambiguous steps
-must be fixed before execution. Read acceptance/README.md for fixtures,
-evidence and extension points. The starter does not provision the application.
-The runner dependencies are private to the consuming project.
+Run these commands from `acceptance/` with the isolated application
+listening at your test URL. The starter does not provision services or data.
+
+```sh
+npm run check
+export BDD_BASE_URL=http://127.0.0.1:4173
+npm test -- --grep '@US1-C01(?![\w-])'
+npm test
+npx playwright show-report
+```
+
+Mark the task with `[US1]` and `BDD` or `E2E`. Spec Slices finds the
+tagged units. Playwright-BDD generates the tests and fails on missing
+definitions. The check only lists tests. Execution produces step screenshots,
+`results.json` and `playwright-report/index.html`. A focused run helps
+diagnose a scenario. Run the full suite before accepting a story.
+
+Reuse existing phrases for new scenarios. For a new domain operation,
+add a parameterized step under `acceptance/steps/` once. Keep selectors
+and fixture setup there. Never edit generated test files.
 
 ## Releasing for Spec Kit and Pi
 
@@ -676,19 +693,19 @@ CI and lands on `main`, push an annotated `v<version>` Git tag. GitHub Actions
 reruns the tests, builds both the Spec Kit ZIP and the Pi npm tarball, and
 attaches them to the GitHub release. The tagged Git source is installable by Pi.
 
-For the first npm release, the maintainer of the `claytonfraga` npm scope
-needs an npm account and 2FA. Download the Pi tarball from the GitHub release,
-then run `npm login --registry=https://registry.npmjs.org` and
-`npm publish ./claytonfraga-spec-slices-0.5.0.tgz --access public`.
-After the package exists, open its npm settings, add a GitHub Actions trusted
-publisher with owner `claytonfraga`, repository `spec-slices`, workflow filename
-`release.yml` and allow `npm publish`. Set the GitHub Actions repository
-variable `NPM_PUBLISH_ENABLED=true` for future tags, or manually run the
-workflow on an unpublished release tag with `publish_npm=true`.
-Do not republish a version already present on npm. The trusted publisher
-uses short-lived OIDC credentials. The public npm package is discoverable
-in the [Pi package gallery](https://pi.dev/packages) via its `pi-package`
-keyword. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+The [release workflow](.github/workflows/release.yml) tests the bundled
+starter in Chromium and Firefox and checks that an undefined step fails
+generation. On a release tag, `NPM_PUBLISH_ENABLED=true` enables public
+npm publication with provenance. The trusted publisher for
+`@claytonfraga/spec-slices` authorizes `claytonfraga/spec-slices` and
+`release.yml` through short-lived GitHub OIDC credentials.
+
+Check the GitHub release assets and `npm view @claytonfraga/spec-slices version`.
+If npm publication alone failed, dispatch the workflow on the same tag with
+`publish_npm=true` after confirming that version is absent. Published versions
+cannot be replaced. The `pi-package` keyword makes the public package eligible
+for the [Pi gallery](https://pi.dev/packages). See
+[npm trusted publishing](https://docs.npmjs.com/trusted-publishers/).
 
 ## Authorship and citation
 
