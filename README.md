@@ -264,6 +264,39 @@ with the response you now request. Include the original task and the JSON
 fields when counting a unit. A smaller response leaves room for other
 evidence. It does not guarantee lower total session usage or better answers.
 
+### Adaptive story scheduling
+
+In a trusted Pi project run `/slice-run` or send exactly
+`Spec Slices: implemente a fila` or `Spec Slices: implement the queue`.
+These are implementation requests. For a read-only preview use
+`python3 .specify/extensions/spec-slices/scripts/slices.py --schedule --agent-workers 2`.
+The caller limit defaults to one. The CLI never starts workers.
+
+No project schedule is required. The planner reads open tasks in order, groups
+literal repository paths from tasks and units by [USn], and stops at ambiguous
+scope, shared files, dependencies or release checks. It cannot infer every
+semantic dependency. Review diffs before applying them. An optional
+`story-schedule.json` beside tasks.md can explicitly declare scopes and
+predecessors (schema examples in tests/test_schedule.py). It does not override
+capacity checks.
+
+Pi checks for a clean Git root, Linux, child tooling, a matching local model,
+known context usage, an idle server with no queue and two free slots. Each
+slot must fit used context, reserve and 1800 tokens. Heuristic minimums are
+two logical CPUs and 2048 MiB available RAM per worker plus 1024 MiB free
+GPU memory overall. Unknown capacity or uncertain isolation keeps work serial.
+These are admission checks, not throughput guarantees.
+
+For an eligible pair, Pi starts two children in separate temporary Git worktrees
+with scoped writes and no shell. The parent receives their paths and branches.
+Inspect untracked files too. Recover any partial changes before retrying a
+failed child. Keep worktrees until changes are accounted for. Follow
+`integration_order` one story at a time. Test the integrated candidate,
+obtain deployment authorization, verify the release and refresh the baseline
+before testing the next story. The adapter does not merge or deploy changes.
+Reassess capacity on each invocation. Refresh both installed scripts and
+the Pi adapter after upgrading.
+
 ### Upgrade
 
 If you use the Pi adapter, [refresh its copy](#task-units-and-pi) after the upgrade.

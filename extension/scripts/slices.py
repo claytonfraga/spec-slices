@@ -1,5 +1,6 @@
 """Lossless Spec Kit slices. Run at the workspace root."""
 import argparse
+import subprocess
 import hashlib
 import json
 import os
@@ -260,6 +261,9 @@ def execute():
     parser.add_argument("--read", type=int, metavar="MAX_TOKENS",
                         help="emit matching slices within the given limit")
     actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--schedule", action="store_true",
+                         help="plan a bounded batch of independent stories without launching workers")
+    parser.add_argument("--agent-workers", type=int, help="available isolated workers in the calling agent")
     actions.add_argument("--task", help="show a task or one unit, e.g. next, resume, T010 or T010.2")
     parser.add_argument("--after", metavar="UNIT", help="resume after this verified unit of the first open task")
     parser.add_argument("--evidence", metavar="FILE", help="project-relative evidence file for --after")
@@ -282,13 +286,17 @@ def execute():
     parser.add_argument("--review-id",
                         help="use the ID returned by --review")
     args = parser.parse_args()
+    if args.agent_workers is not None and (not args.schedule or args.agent_workers < 1):
+        parser.error("--agent-workers requires --schedule and a positive capacity")
+    if args.schedule and (args.find is not None or args.limit is not None):
+        parser.error("--schedule cannot search or change the page limit")
     if args.after is not None or args.evidence is not None:
         if args.task != "resume" or not args.after or not args.evidence:
             parser.error("Use --task resume --after UNIT --evidence FILE")
     lookup = args.page is not None or args.map is not None or args.status
     if lookup != (args.review_id is not None):
         parser.error("Use --review-id with --page, --map or --status")
-    if not args.review and ((args.feature is not None and not args.task) or args.focus is not None):
+    if not args.review and ((args.feature is not None and not (args.task or args.schedule)) or args.focus is not None):
         parser.error("--feature and --focus require --review")
     if (lookup or args.review or args.task) and args.find is not None:
         parser.error("Use --map for reviews")
@@ -307,6 +315,38 @@ def execute():
         restored = layout.restore(list(sources()), progress)
         print(json.dumps(dict(restored=restored)))
         progress.done(f"Documents restored: {restored}")
+        return
+    if args.schedule:
+        if __package__:
+            from . import resources, review, schedule
+        else:
+            import resources, review, schedule
+        folder = review.scope(args.feature)
+        if folder is None:
+            raise ValueError("No feature")
+        try:
+            harness.apply(args)
+            if args.origin == "llama-server":
+                url, (model, window, _) = discover(args.url, args.model)
+            else:
+                url = args.url
+                model, window, _ = endpoint(url, args.model, pi_local=True)
+            slots, metrics, hardware = resources.collect(url)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            progress(f"Cannot verify local capacity ({type(exc).__name__}). Using serial execution.")
+            model, window, slots, metrics, hardware = "", 0, [], {}, {}
+        if args.window is not None:
+            window = min(window, args.window)
+        decision = schedule.plan(folder, window, args.used, args.reserve, slots, metrics, hardware, model)
+        workers = args.agent_workers or 1
+        if decision["workers"] > workers:
+            decision["assignments"] = decision["assignments"][:workers]
+            decision["workers"] = workers
+            decision["mode"] = "serial" if workers == 1 else "parallel"
+            decision["reasons"].append("Limited by caller worker capacity")
+        decision["integration_order"] = [row["story"] for row in decision["assignments"]]
+        decision.update(model=model, window=window, slots=len(slots), hardware=hardware, metrics=metrics)
+        print(json.dumps(decision, ensure_ascii=False))
         return
     harness.apply(args)
     pi_local = args.origin != "llama-server"
