@@ -1,8 +1,138 @@
 // Pi launches shell tools as children of this process. Never export headers or keys.
 import { createHash } from "node:crypto"
+import { lstatSync, mkdtempSync, realpathSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent"
 
+type Assignment = { story: string, task: string, paths: string[] }
+type Worker = Assignment & { cwd: string, branch: string, provider: string, model: string, url: string }
+const script = ".specify/extensions/spec-slices/scripts/slices.py"
+const readTools = ["read", "find", "grep", "ls"]
+
+function literal(path: unknown): path is string {
+  return typeof path === "string" && path.split("/").every(part =>
+    /^[a-zA-Z0-9_.-]+$/.test(part) && ![".", "..", ".git"].includes(part.toLowerCase()))
+}
+
+function contains(root: string, path: string) {
+  return path === root || path.startsWith(root + "/")
+}
+
+function independent(pair: Assignment[]) {
+  if (!Array.isArray(pair) || pair.length !== 2) return false
+  for (const item of pair) {
+    if (!item || typeof item.story !== "string" || typeof item.task !== "string") return false
+    if (!/^[a-zA-Z0-9_-]+$/.test(item.story) || !/^T[0-9]+[a-zA-Z]*$/.test(item.task)) return false
+    if (!Array.isArray(item.paths) || !item.paths.length || item.paths.some(p => typeof p !== "string")) return false
+    item.paths = item.paths.map(path => path.replace(/\/$/, ""))
+    if (!item.paths.every(literal)) return false
+  }
+  const [a, b] = pair
+  return a.story !== b.story && a.task !== b.task &&
+    !a.paths.some(p => b.paths.some(q => contains(p, q) || contains(q, p)))
+}
+
+// Start children read-only. Only this adapter can activate writes after checking
+// the resolved model, worktree and scope. No shell, MCP or nested dispatch.
+function restrictWorker(pi: ExtensionAPI, worker: Worker) {
+  function matches(ctx: ExtensionContext) {
+    return realpathSync(ctx.cwd) === worker.cwd && ctx.model?.provider === worker.provider &&
+      ctx.model.id === worker.model && ctx.model.baseUrl === worker.url
+  }
+  pi.on("session_start", (_, ctx) => {
+    if (matches(ctx)) pi.setActiveTools([...readTools, "edit", "write"])
+    else ctx.shutdown()
+  })
+  pi.on("tool_call", (event, ctx) => {
+    const block = { block: true, reason: "Outside the assigned Spec Slices worktree or scope." }
+    if (!matches(ctx)) return block
+    const writing = event.toolName === "edit" || event.toolName === "write"
+    if (!writing && !readTools.includes(event.toolName)) return block
+    const path = "path" in event.input ? event.input.path : undefined
+    if (!writing && (path === undefined || path === ".")) return
+    if (!literal(path) || (writing && !worker.paths.some(root => contains(root, path)))) return block
+    let cursor = worker.cwd
+    try {
+      for (const part of path.split("/")) {
+        cursor = join(cursor, part)
+        const stat = lstatSync(cursor, { throwIfNoEntry: false })
+        if (stat?.isSymbolicLink() || (stat?.isFile() && stat.nlink > 1)) return block
+      }
+    } catch { return block }
+  })
+}
+
+async function dispatch(pi: ExtensionAPI, ctx: ExtensionContext) {
+  const serial = "Spec Slices: use one agent and --task resume."
+  if (!ctx.isProjectTrusted?.() || !ctx.model || process.platform !== "linux") return serial
+  const { provider, id: model, baseUrl: url } = ctx.model
+  const execute = async (command: string, args: string[], cwd = ctx.cwd, timeout = 30000) => {
+    ctx.signal?.throwIfAborted()
+    const result = await pi.exec(command, args, { cwd, timeout, maxBuffer: 65536, signal: ctx.signal })
+    if (result.code !== 0 || result.killed || result.truncated) throw Error(command + " failed")
+    return result.stdout.trim()
+  }
+  const workers: Worker[] = []
+  try {
+    if (!JSON.parse(process.env.SPEC_SLICES_PI || "{}").url) return serial
+    const git = (...args: string[]) => execute("git", args)
+    const base = await git("rev-parse", "--verify", "HEAD")
+    if (await git("rev-parse", "--show-prefix") || await git("status", "--porcelain")) {
+      return serial + " Parallel work requires a clean repository root."
+    }
+    const help = await execute("pi", ["--offline", "--no-approve", "--no-extensions", "--no-mcp", "--help"])
+    const capable = ["--tools", "--extension", "--no-extensions", "--no-approve", "--no-mcp", "--no-session"]
+      .every(flag => help.includes(flag))
+    const plan = JSON.parse(await execute("python3", [script, "--schedule", "--agent-workers", capable ? "2" : "1"]))
+    if (plan.workers === 0) return "No eligible Spec Slices assignment. Check dependencies before proceeding."
+    if (!capable || plan.model !== model || process.env.SPEC_SLICES_URL) return serial
+    if (plan.mode !== "parallel" || plan.workers !== 2 || !independent(plan.assignments)) {
+      return serial + " Capacity or independence not confirmed."
+    }
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "spec-slices-")))
+    for (const assignment of plan.assignments as Assignment[]) {
+      const cwd = join(root, assignment.task)
+      const branch = "spec-slices/" + root.split("/").at(-1) + "/" + assignment.task
+      await git("worktree", "add", "-b", branch, cwd, base)
+      workers.push({ ...assignment, cwd, branch, model, provider, url })
+    }
+    if (await git("rev-parse", "HEAD") !== base || await git("status", "--porcelain")) {
+      throw Error("Baseline changed")
+    }
+  } catch {
+    return [serial, "Parallel setup failed; inspect any prepared worktrees.", ...workers.map(w => w.cwd)].join(" ")
+  }
+  const results = await Promise.allSettled(workers.map(async worker => {
+    const prompt = "Implement only " + worker.task + " of " + worker.story +
+      " in the active Spec Kit feature. Read its source requirements first. " +
+      "Use literal relative paths. Only write inside " + worker.paths.join(", ") +
+      ". Leave changes for parent review and tests. Report blockers and proposed checks."
+    await execute("env", ["SPEC_SLICES_WORKER=" + JSON.stringify(worker),
+      "pi", "--print", "--offline", "--no-session", "--no-approve", "--no-extensions",
+      "--no-mcp", "--no-skills", "--no-prompt-templates", "--extension", fileURLToPath(import.meta.url),
+      "--tools", readTools.join(","), "--provider", provider, "--model", model, prompt], worker.cwd, 900000)
+    return execute("git", ["status", "--porcelain", "--untracked-files=all"], worker.cwd)
+  }))
+  const reports = results.map((result, i) => {
+    const worker = workers[i]
+    const status = result.status === "rejected" ? "failed" :
+      result.value ? result.value.split("\n").length + " pending paths" : "no changes"
+    return [worker.story, worker.task, worker.branch, worker.cwd, status].join(" ")
+  })
+  return ["Spec Slices worker results. Inspect worktree diffs, including new files.",
+    "Integrate only one story at a time, in queue order. Review and test each increment on the current baseline.",
+    "After an authorized release, refresh the baseline and rerun regression tests before accepting the next story.",
+    "Retry failed or empty work serially after reviewing any partial changes. No automatic commit or merge.",
+    ...reports].join("\n")
+}
+
 export default function (pi: ExtensionAPI) {
+  if (process.env.SPEC_SLICES_WORKER) {
+    restrictWorker(pi, JSON.parse(process.env.SPEC_SLICES_WORKER))
+    return
+  }
   function update(ctx: ExtensionContext, model = ctx.model) {
     delete process.env.SPEC_SLICES_PI
     if (!model) return
@@ -20,8 +150,33 @@ export default function (pi: ExtensionAPI) {
       used: ctx.getContextUsage()?.tokens ?? null,
     })
   }
-  pi.on("before_agent_start", event => {
+  let running = false
+  async function run(ctx: ExtensionContext) {
+    if (running) return "Spec Slices workers already active. Wait for their results."
+    running = true
+    try {
+      update(ctx)
+      return await dispatch(pi, ctx)
+    } finally { running = false }
+  }
+  pi.registerCommand("slice-run", {
+    description: "Schedule the current Spec Slices queue and delegate independent tasks when possible",
+    async handler(args, ctx) {
+      if (args.trim() || running || !ctx.isIdle()) {
+        ctx.ui.notify("Run /slice-run without arguments while idle.", "warning")
+        return
+      }
+      const report = await run(ctx)
+      ctx.ui.notify(report, "info")
+      if (!ctx.signal?.aborted) await pi.sendUserMessage("Implement only eligible Spec Slices queue work. " + report)
+    },
+  })
+  pi.on("before_agent_start", (event, ctx) => {
     if (event.messageType !== "user" || !/\bspec[- ]slices\b/i.test(event.prompt)) return
+    if (ctx?.isProjectTrusted?.() &&
+        /^spec[- ]slices:\s*(implemente a fila|implement the queue)[.!]?$/i.test(event.prompt.trim())) {
+      return run(ctx).then(report => ({ systemPrompt: event.systemPrompt + "\n" + report }))
+    }
     return {
       systemPrompt: event.systemPrompt +
         "\nWhen asked to implement the Spec Slices queue, inspect the first open task with " +
