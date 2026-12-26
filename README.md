@@ -242,7 +242,10 @@ scheduling. A unit of `T055-A` is selected as `T055-A.1`. The published
 v0.4.0 package may require `--map T055-A` followed by `--page` to read a
 suffixed task.
 Record evidence separately. `next` keeps returning T010 while it remains
-the first open task. Close the parent only after all original criteria pass.
+the first open task. It does not resolve project issue status or determine
+whether every dependency in prose is satisfied. Check the project tracker
+and prerequisites before acting on that item. Close the parent only after
+all original criteria pass.
 
 **Resume one unit at a time.** Use `/speckit.spec-slices.task resume` for
 the first action and check of the first open task. An unmapped task still
