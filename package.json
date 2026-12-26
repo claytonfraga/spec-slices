@@ -1,0 +1,30 @@
+{
+  "name": "@claytonfraga/spec-slices",
+  "version": "0.5.0",
+  "description": "Lossless, token-budgeted Spec Kit navigation and task tools for Pi",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/claytonfraga/spec-slices.git"
+  },
+  "keywords": ["pi-package", "spec-kit", "spec-slices", "spec-driven-development"],
+  "type": "module",
+  "files": [
+    "extension/pi/spec-slices.ts",
+    "extension/requirements.txt",
+    "extension/scripts/*.py",
+    "extension/scripts/vendor",
+    "CHANGELOG.md",
+    "CITATION.cff"
+  ],
+  "pi": {
+    "extensions": ["./extension/pi/spec-slices.ts"]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  }
+}
