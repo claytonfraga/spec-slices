@@ -55,6 +55,31 @@ def scenarios(folder, task):
     return steps
 
 
+def resume(packet, steps, args, layout):
+    """Advance only at the caller's explicit request. Never close a task here."""
+    task = packet["task"]
+    completed = 0
+    if args.after:
+        match = re.fullmatch(rf"{re.escape(task)}\.([1-9][0-9]*)", args.after)
+        if not match or int(match[1]) > len(steps):
+            raise ValueError("Expected a unit of the first open task")
+        completed = int(match[1])
+        proof = Path(args.evidence)
+        if proof.is_absolute() or ".." in proof.parts:
+            raise ValueError("Evidence must be a project-relative file")
+        layout.safe(proof)
+        if not proof.is_file() or not proof.stat().st_size:
+            raise ValueError("Missing or empty evidence")
+        packet.update(after=args.after, evidence=str(proof))
+    if not steps:
+        packet["units"] = {}
+    elif completed == len(steps):
+        packet.update(units=len(steps), review_parent=True)
+    else:
+        action, check = steps[completed]
+        packet.update(unit=f"{task}.{completed+1}", action=action, check=check, units=len(steps))
+
+
 def emit(args, api, review, count, capacity, validate):
     folder = review.scope(args.feature)
     if folder is None:
@@ -63,8 +88,9 @@ def emit(args, api, review, count, capacity, validate):
     raw = api.layout.read(path)
     records = list(items(raw, api.MarkdownIt("commonmark").enable("table")))
     key, dot, number = args.task.partition(".")
-    selected = [item for item in records if (item[1] == " " if key == "next" else item[0] == key)]
-    if not selected or (key != "next" and len(selected) != 1):
+    first_open = key == "next" or args.task == "resume"
+    selected = [item for item in records if (item[1] == " " if first_open else item[0] == key)]
+    if not selected or (not first_open and len(selected) != 1):
         raise ValueError("Missing or ambiguous task")
     task, status, start, end = selected[0]
     if sum(row[0] == task for row in records) != 1:
@@ -86,7 +112,9 @@ def emit(args, api, review, count, capacity, validate):
             any(not isinstance(x, str) or not x.strip() for x in step) for step in steps):
         raise ValueError("Expected [action, check] pairs")
     packet = dict(task=task, status=status, sources=sources, original=raw[start:end].decode())
-    if dot:
+    if args.task == "resume":
+        resume(packet, steps, args, api.layout)
+    elif dot:
         if not number.isdecimal() or not 1 <= int(number) <= len(steps):
             raise ValueError("Invalid unit number")
         action, check = steps[int(number)-1]

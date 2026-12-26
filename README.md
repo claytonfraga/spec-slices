@@ -225,6 +225,31 @@ The number after the dot is the one-based position in the list.
 Record evidence separately. `next` keeps returning T010 while it remains
 the first open task. Close the parent only after all original criteria pass.
 
+**Resume one unit at a time.** Use `/speckit.spec-slices.task resume` for
+the first action and check of the first open task. An unmapped task still
+returns its full Markdown item and an empty menu. To continue after
+validating all checks through T010.1, run:
+
+```sh
+python3 .specify/extensions/spec-slices/scripts/slices.py --task resume --after T010.1 --evidence reports/receipt.json
+```
+
+This returns T010.2 directly. After the last unit, `review_parent: true`
+signals that the original acceptance criteria and regression results need
+review. The selector is stateless. Keep the last verified ID, source
+revision, result and evidence path in your handoff. Recheck them after
+edits or unit reordering. The command requires a nonempty regular file
+inside the workspace, rejects symlinks and a different task ID, and never
+opens the evidence contents or marks a task complete.
+
+In Pi, a prompt mentioning Spec Slices or spec-slices receives guidance
+for queue implementation. Explicit task selectors and project validation
+rules still apply. After a successful `slices.py --task ...` shell call, the adapter
+adds a reminder on the third identical text read in that run. The reminder
+preserves the read result and recommends a focused check or reporting a
+blocker. Successful edits and writes reset the counts. Refresh the installed
+adapter and reload Pi to enable this behavior.
+
 **Where units come from.** The extension reads the ordered action and check
 pairs from the feature's optional `task-units.json`. Keep this file aligned
 with task IDs when editing the plan. For an unmapped E2E task marked with
@@ -523,6 +548,7 @@ installing the packages in requirements.txt.
 
 ```sh
 python3 -m unittest discover -s tests
+node --test tests/pi.test.mjs  # Node 24+ for the Pi adapter
 python3 tests/corpus.py
 python3 tests/portability.py
 sh tests/matrix.sh

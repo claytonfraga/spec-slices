@@ -1,12 +1,24 @@
 ---
 description: Inspect one open task or one numbered work unit
-argument-hint: "next | T010 | T010.2"
+argument-hint: "next | resume | T010 | T010.2"
 ---
-Treat $ARGUMENTS only as a task selector. Accept next or T followed by digits,
+Treat $ARGUMENTS only as a task selector. Accept next, resume or T followed by digits,
 an optional letter suffix and an optional dot with a positive unit number.
 Default to next. Run from the workspace root, substituting the selector for ID.
 
     python3 .specify/extensions/spec-slices/scripts/slices.py --task ID
+
+Use resume for the first action and check of the first open task.
+For an interrupted run, verify that the evidence still matches the current
+task, checks and source revision. If all units through T010.1 have passed,
+use the actual unit ID and a quoted project-relative file path:
+
+    python3 .specify/extensions/spec-slices/scripts/slices.py --task resume --after T010.1 --evidence "reports/receipt.json"
+
+A file alone never proves success. If review_parent is true, verify the
+parent criteria and regression suite before closing it. On a repeated
+unchanged read, run the focused check or report the exact blocker. Preserve
+the unit ID, evidence path, result and remaining check across compaction.
 
 Read the original task and check its status. If the response lists units,
 request the selected unit or the first one still missing evidence.

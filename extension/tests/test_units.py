@@ -39,6 +39,35 @@ class TaskViews(unittest.TestCase):
         self.invoke("--task", "T010.1", "--limit", 8, reject=True)
         self.invoke("--task", "next", "--used", 8191, reject=True)
 
+    def test_resume_returns_one_check_without_advancing_the_parent(self):
+        self.assertEqual(json.loads(self.invoke("--task", "resume"))["units"], {})
+        self.units.write_text('{"T010":[["Return","Verify receipt"],["Log","Verify actor"]]}')
+        self.invoke("--review")
+        first = json.loads(self.invoke("--task", "resume"))
+        self.assertEqual((first["unit"], first["check"]), ("T010.1", "Verify receipt"))
+        Path("proof.txt").write_text("Receipt test passed")
+        def after(unit):
+            return json.loads(self.invoke("--task", "resume", "--after", unit, "--evidence", "proof.txt"))
+        second = after("T010.1")
+        self.assertEqual((second["unit"], second["check"]), ("T010.2", "Verify actor"))
+        self.assertTrue(after("T010.2")["review_parent"])
+        self.assertEqual(json.loads(self.invoke("--task", "resume")), first)
+        self.assertEqual(json.loads(self.invoke("--task", "next"))["task"], "T010")
+        self.assertEqual(slices.layout.read(self.tasks), self.original)
+
+    def test_resume_refuses_invalid_progress(self):
+        self.units.write_text('{"T010":[["Return","Verify receipt"]]}')
+        Path("proof").write_text("result")
+        Path("empty").touch()
+        Path("link").symlink_to("proof")
+        for bad in ("T010.0", "T010.2", "T013.1", "next.1"):
+            self.invoke("--task", "resume", "--after", bad, "--evidence", "proof", reject=True)
+        for bad in ("empty", "missing", "link", ".", "../proof", str(Path("proof").resolve())):
+            self.invoke("--task", "resume", "--after", "T010.1", "--evidence", bad, reject=True)
+        self.invoke("--task", "resume", "--after", "T010.1", reject=True)
+        self.invoke("--task", "next", "--after", "T010.1", "--evidence", "proof", reject=True)
+        self.invoke("--task", "resume", "--limit", 4, reject=True)
+
     def test_only_real_tasks(self):
         self.tasks.write_text("~~~\n- [ ] T001 fake\n~~~\n\n- [ ] T013b actual\n  - nested\n")
         packet = json.loads(self.invoke("--task", "next"))

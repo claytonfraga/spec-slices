@@ -260,7 +260,9 @@ def execute():
     parser.add_argument("--read", type=int, metavar="MAX_TOKENS",
                         help="emit matching slices within the given limit")
     actions = parser.add_mutually_exclusive_group()
-    actions.add_argument("--task", help="show a task or one unit, e.g. next, T010 or T010.2")
+    actions.add_argument("--task", help="show a task or one unit, e.g. next, resume, T010 or T010.2")
+    parser.add_argument("--after", metavar="UNIT", help="resume after this verified unit of the first open task")
+    parser.add_argument("--evidence", metavar="FILE", help="project-relative evidence file for --after")
     actions.add_argument("--restore", action="store_true", help="restore all indexed Markdown offline")
     parser.add_argument("--keep-originals", action="store_true", help="only build a review, without converting documents")
     actions.add_argument("--review", action="store_true",
@@ -280,6 +282,9 @@ def execute():
     parser.add_argument("--review-id",
                         help="use the ID returned by --review")
     args = parser.parse_args()
+    if args.after is not None or args.evidence is not None:
+        if args.task != "resume" or not args.after or not args.evidence:
+            parser.error("Use --task resume --after UNIT --evidence FILE")
     lookup = args.page is not None or args.map is not None or args.status
     if lookup != (args.review_id is not None):
         parser.error("Use --review-id with --page, --map or --status")
