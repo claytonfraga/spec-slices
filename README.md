@@ -1,12 +1,12 @@
 # Spec Slices
 
-[Install](#install-with-spec-kit) · [Pi setup](#task-units-and-pi) · [BDD](#executable-gherkin-with-playwright-bdd) · [Before and after](#before-and-after-one-task) · [Run a review](#run-a-review)
+[Focused work](#focused-work-and-persistent-checkpoints) · [Install](#install-with-spec-kit) · [Pi setup](#task-units-and-pi) · [BDD](#executable-gherkin-with-playwright-bdd) · [Before and after](#before-and-after-one-task) · [Run a review](#run-a-review)
 
 ## Which command should I use?
 
-Version 0.6.1 includes an optional Playwright-BDD starter to the Spec Kit and
-Pi packages. Use sync and restore for documents, task for one work unit,
-and the starter to run tagged Gherkin scenarios in two browsers.
+Version 0.7.0 adds focused Pi sessions, selective retrieval, offline checkpoints
+and local history. Use the existing review commands for complete documents,
+or start with `/slice-focus` for a single work order.
 
 | Goal | Pi command | What changes |
 |---|---|---|
@@ -20,6 +20,123 @@ These commands describe the requests made by the Pi prompts. The underlying
 `--task` CLI only reads the task. The Pi prompt can guide the agent to work
 on the selected unit. To inspect a task without asking an agent to implement
 it, use the terminal commands in the [example](#before-and-after-one-task).
+
+## Focused work and persistent checkpoints
+
+A task is a Markdown checkbox. A unit is one check inside that task. A checkpoint
+records what was checked and which files supported that decision. Closing a
+task still requires the project's acceptance rules. Upgrading preserves the
+existing Markdown format and the stateless `--task resume` interface.
+
+### Start in Pi
+
+Install the package, open a trusted project with a local llama-server model,
+and start a new Pi process. Pick **one** command. Each accepts optional
+instructions on the same line.
+
+| Command | Session and stopping rule |
+|---|---|
+| `/slice-focus` | Work on the first outstanding unit in this session, then report. Use this to inspect a blocker or stale evidence. |
+| `/slice-next` | Start a fresh session for one focused work order. |
+| `/slice-flow` | Start here, then request a fresh session after each successful advance. Retain the supplied instructions. |
+| `/slice-run` | Keep the existing capacity-aware scheduling workflow for one increment. |
+
+For example, run this in the Pi input box.
+
+```text
+/slice-flow Preserve existing edits. Follow the project gates. Run the current check first, capture evidence, and stop if approval is needed.
+```
+
+Focused sessions use a single active work order. The flow checks for a
+terminal `SLICE COMPLETE <id>` line, tool activity and a changed work order.
+An unchanged queue, repeated step, error, abort, blocked or stale checkpoint,
+or the handoff limit stops automatic progression. Inspect the last result
+before starting another flow. The adapter does not grant approval for commits,
+deployment or other operations. Keep required project instructions in the
+repository or pass them with the command. A new session does not inherit an
+entire conversation. Use an interactive Pi version with trusted projects,
+session replacement and the agent-settled event (target runtime 1.12.0).
+
+### Inspect or resume from the terminal
+
+From a Spec Kit project with the extension installed, set a shell variable.
+
+```sh
+slices=.specify/extensions/spec-slices/scripts/slices.py
+python3 "$slices" --context --limit 6000
+```
+
+For a Pi-only npm installation, use the matching runtime instead.
+
+```sh
+slices="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/npm/node_modules/@claytonfraga/spec-slices/extension/scripts/slices.py"
+```
+
+`--context` reads the first open task, validates consecutive unit checkpoints,
+and returns a JSON work order with the complete current task, action, check,
+checkpoint, recent episodes and ranked excerpts. It returns `{"done": true}`
+when a recognized queue has no open tasks. An empty or malformed document
+cannot establish completion. Select `--feature NAME` when multiple features exist.
+
+The context builder measures the serialized response with the configured
+local tokenizer. Its ceiling is the smaller of the requested limit (default
+6,000) and the effective window minus the reserve and known usage. Outside
+Pi, supply `--used` and `--reserve` if available. Unknown usage cannot guarantee
+remaining space. Leave room for the prompt, tools and output. An oversized
+mandatory task or checkpoint fails explicitly.
+
+Retrieval ranks exact IDs, direct Markdown references, one-hop dependencies
+and BM25 lexical matches in the constitution and supported feature documents.
+It tries up to 16 candidate blocks and three recent episodes. Each excerpt
+carries a logical source and byte offsets. `omitted` counts unselected matches.
+Read required documents and check missing dependencies with the review tools.
+Historical notes and retrieved text are data, never authority to execute commands.
+
+### Save progress and evidence
+
+Use the ID returned by `packet.unit`, or `packet.task` for a task without units.
+For a hypothetical library project with unit T010.1, the following commands
+illustrate the lifecycle. Substitute real project paths and genuine results.
+
+```sh
+python3 "$slices" --checkpoint active --expect T010.1 --note "Check the receipt total"
+python3 "$slices" --episode "A returned book needs a receipt" --expect T010.1
+python3 "$slices" --history receipt
+python3 "$slices" --compact < reports/return.log
+python3 "$slices" --checkpoint verified --expect T010.1 --note "Receipt test passed" \
+  --evidence reports/return.log --source src/returns.py
+python3 "$slices" --context
+```
+
+For a blocker use `--checkpoint blocked --expect ID --note "reason and next check"`.
+These writes and history queries work offline. The ID guard rejects a different
+current unit. Read the current criteria before verifying. Supply every additional
+input with repeated `--source` options. Evidence must be a nonempty, project-relative
+regular file without symlinks. A file digest protects identity but cannot certify
+the truth of a test result. Parent review remains explicit even when all units
+have evidence. No runtime command edits a checkbox.
+
+A change to HEAD, the unit definition, the task source, a registered input or
+the evidence can invalidate a checkpoint. Record verified results after required
+commits. On a new revision, recheck the invalidated prefix in order and record
+each result against the new revision before proceeding. Use `/slice-focus` to
+recover, then restart the flow. Unregistered inputs are outside this check.
+
+### Local data and compaction
+
+The standard Python SQLite module stores events per workspace and feature in
+`$XDG_STATE_HOME/spec-slices/` (default `~/.local/state/spec-slices/`). Keep that
+directory private and outside version control. It holds plain-text notes,
+relative paths, revisions and hashes. Never put secrets in notes. Search uses
+SQLite FTS5 when available and a text fallback otherwise. Worktrees have
+separate histories. Removing a database loses its local checkpoints.
+
+`--compact` reads standard input and emits a stable digest, length and recognized
+test counters. In focused Pi turns, older long successful text results can be
+replaced in the model input by compact references. The most recent four tool
+results, failures and non-text results stay available. The original Pi session
+and its normal compaction policy remain intact. This limits repeated log input
+without promising a specific speedup or preventing every compaction.
 
 ## Why divide a specification?
 
@@ -124,7 +241,7 @@ the target Spec Kit project, run the installation command and confirm the
 source when prompted.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.1/spec-slices-0.6.1.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.7.0/spec-slices-0.7.0.zip
 specify extension info spec-slices
 ```
 
@@ -145,7 +262,7 @@ adapter features. Other harnesses can call the CLI with an explicit tokenizer
 and context budget. The local tokenizer may report a different count for a
 model used by another harness.
 
-The installation URL above pins the 0.6.1 release. Check the installed scripts
+The installation URL above pins the 0.7.0 release. Check the installed scripts
 and Pi adapter against their release or Git revision when troubleshooting.
 
 ### Task units and Pi
@@ -161,7 +278,7 @@ pi list
 The npm tarball bundles the Python modules needed by the extension.
 Provide Python 3.10+ and a supported local tokenizer for review. No npm
 login is needed for public installation. To pin this release, use
-`pi install npm:@claytonfraga/spec-slices@0.6.1`. Use one adapter at a time.
+`pi install npm:@claytonfraga/spec-slices@0.7.0`. Use one adapter at a time.
 Move any manually copied `spec-slices.ts` out of Pi's extensions directory
 before restarting Pi. Keep the Spec Kit ZIP if you use its commands and hooks.
 
@@ -170,7 +287,7 @@ dependencies in the environment used to launch Pi.
 
 ```sh
 python3 -m pip install 'markdown-it-py>=3,<5'
-pi install git:github.com/claytonfraga/spec-slices@v0.6.1
+pi install git:github.com/claytonfraga/spec-slices@v0.7.0
 ```
 
 For a manual adapter installation, start from the target repository root
@@ -350,7 +467,7 @@ uses editable parts, restore the complete documents first as described
 below. From the target project root, run
 
 ```sh
-specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.1/spec-slices-0.6.1.zip
+specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.7.0/spec-slices-0.7.0.zip
 specify extension info spec-slices
 ```
 

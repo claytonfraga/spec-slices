@@ -84,7 +84,7 @@ def resume(packet, steps, args, layout):
         packet.update(unit=f"{task}.{completed+1}", action=action, check=check, units=len(steps))
 
 
-def emit(args, api, review, count, capacity, validate):
+def select(args, api, review, *, allow_done=False):
     folder = review.scope(args.feature)
     if folder is None:
         raise ValueError("No feature")
@@ -94,6 +94,8 @@ def emit(args, api, review, count, capacity, validate):
     key, dot, number = args.task.partition(".")
     first_open = key == "next" or args.task == "resume"
     selected = [item for item in records if (item[1] == " " if first_open else item[0] == key)]
+    if allow_done and not selected and records:
+        return folder, path, raw, None, []
     if not selected or (not first_open and len(selected) != 1):
         raise ValueError("Missing or ambiguous task")
     task, status, start, end = selected[0]
@@ -116,6 +118,13 @@ def emit(args, api, review, count, capacity, validate):
             any(not isinstance(x, str) or not x.strip() for x in step) for step in steps):
         raise ValueError("Expected [action, check] pairs")
     packet = dict(task=task, status=status, sources=sources, original=raw[start:end].decode())
+    return folder, path, raw, packet, steps
+
+
+def emit(args, api, review, count, capacity, validate):
+    folder, path, raw, packet, steps = select(args, api, review)
+    task = packet["task"]
+    _, dot, number = args.task.partition(".")
     if args.task == "resume":
         resume(packet, steps, args, api.layout)
     elif dot:
