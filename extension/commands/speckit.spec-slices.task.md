@@ -16,6 +16,9 @@ use the actual unit ID and a quoted project-relative file path:
 
     python3 .specify/extensions/spec-slices/scripts/slices.py --task resume --after T010.1 --evidence "reports/receipt.json"
 
+An approved unit check plan runs automatically on --after. If a check or
+approval is missing or fails, report the blocker and inspect the receipt.
+Run a configured check independently with --verify-unit T010.1 when needed.
 A file alone never proves success. If review_parent is true, verify the
 parent criteria and regression suite before closing it. On a repeated
 unchanged read, run the focused check or report the exact blocker. Preserve

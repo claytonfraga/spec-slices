@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2
+
+- Add approved unit check plans and offline manual execution through `--verify-unit` and `/slice-verify`.
+- Run the same configured checks before returning a work order requested with `--task resume --after`.
+- Keep structured results and complete logs in private local state. Preserve the 0.6 task and Markdown formats.
+
 ## 0.6.1
 
 - Publish the Pi tarball using an explicit local path and exercise that path with a dry run before publishing.

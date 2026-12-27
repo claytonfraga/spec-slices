@@ -163,3 +163,30 @@ test("worker guards the model, worktree, lexical path, symlinks, shell and recur
   assert.ok(check("bash", "src/x").block)
   assert.ok(check("edit", "src/x", { ...model, id: "other" }).block)
 })
+
+
+test("manual unit verification runs the offline CLI only in a trusted idle project", async () => {
+  const hooks = {}
+  const calls = []
+  const notices = []
+  install({
+    registerCommand(name, command) { hooks[name] = command.handler },
+    on() {},
+    async exec(...args) {
+      calls.push(args)
+      return { code: 1, stdout: '{"unit":"T003.1","status":"failed"}', stderr: "" }
+    },
+  })
+  const ctx = {
+    isProjectTrusted: () => true, isIdle: () => true, cwd: process.cwd(),
+    ui: { notify(...args) { notices.push(args) } },
+  }
+  await hooks["slice-verify"]("T003.1", { ...ctx, isProjectTrusted: () => false })
+  await hooks["slice-verify"]("T003.1 --bad", ctx)
+  assert.equal(calls.length, 0)
+  await hooks["slice-verify"]("T003.1", ctx)
+  assert.equal(calls[0][0], "python3")
+  assert.deepEqual(calls[0][1].slice(1), ["--verify-unit", "T003.1"])
+  assert.match(notices.at(-1)[0], /"status":"failed"/)
+  assert.equal(notices.at(-1)[1], "warning")
+})

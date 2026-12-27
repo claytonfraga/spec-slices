@@ -4,7 +4,8 @@
 
 ## Which command should I use?
 
-Version 0.6.1 includes an optional Playwright-BDD starter to the Spec Kit and
+Version 0.6.2 adds [structured unit verification](#structured-unit-verification)
+to the 0.6 series. It retains the optional Playwright-BDD starter in the Spec Kit and
 Pi packages. Use sync and restore for documents, task for one work unit,
 and the starter to run tagged Gherkin scenarios in two browsers.
 
@@ -124,7 +125,7 @@ the target Spec Kit project, run the installation command and confirm the
 source when prompted.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.1/spec-slices-0.6.1.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.2/spec-slices-0.6.2.zip
 specify extension info spec-slices
 ```
 
@@ -145,7 +146,7 @@ adapter features. Other harnesses can call the CLI with an explicit tokenizer
 and context budget. The local tokenizer may report a different count for a
 model used by another harness.
 
-The installation URL above pins the 0.6.1 release. Check the installed scripts
+The installation URL above pins the 0.6.2 release. Check the installed scripts
 and Pi adapter against their release or Git revision when troubleshooting.
 
 ### Task units and Pi
@@ -161,7 +162,7 @@ pi list
 The npm tarball bundles the Python modules needed by the extension.
 Provide Python 3.10+ and a supported local tokenizer for review. No npm
 login is needed for public installation. To pin this release, use
-`pi install npm:@claytonfraga/spec-slices@0.6.1`. Use one adapter at a time.
+`pi install npm:@claytonfraga/spec-slices@0.6.2` for the 0.6 maintenance line. Use one adapter at a time.
 Move any manually copied `spec-slices.ts` out of Pi's extensions directory
 before restarting Pi. Keep the Spec Kit ZIP if you use its commands and hooks.
 
@@ -170,7 +171,7 @@ dependencies in the environment used to launch Pi.
 
 ```sh
 python3 -m pip install 'markdown-it-py>=3,<5'
-pi install git:github.com/claytonfraga/spec-slices@v0.6.1
+pi install git:github.com/claytonfraga/spec-slices@v0.6.2
 ```
 
 For a manual adapter installation, start from the target repository root
@@ -350,9 +351,70 @@ uses editable parts, restore the complete documents first as described
 below. From the target project root, run
 
 ```sh
-specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.1/spec-slices-0.6.1.zip
+specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.2/spec-slices-0.6.2.zip
 specify extension info spec-slices
 ```
+
+## Structured unit verification
+
+A feature can declare checks in `specs/<feature>/unit-checks.json`, next to its
+`tasks.md`. Use numbered IDs from `task-units.json` or the task ID for a task
+without units. Commands run from the project root unless `cwd` specifies a
+project-relative directory. Each unit supports up to eight checks and a combined
+timeout budget of 300 seconds. A check defaults to 30 seconds.
+
+```json
+{
+  "T003.1": [
+    {
+      "id": "java17",
+      "argv": ["mvn", "-B", "-Dmaven.compiler.release=17", "test"],
+      "cwd": "backend",
+      "timeout": 120,
+      "inputs": ["backend/pom.xml"]
+    }
+  ]
+}
+```
+
+From the project root, set `slices` to the path of your installed `slices.py`.
+Inspect the commands and approve the exact digest once in each worktree and
+feature. Review plans and the scripts they invoke as executable project code.
+The runner passes arguments directly to the executable and inherits the local
+environment and permissions. It is not a sandbox.
+
+```sh
+python3 "$slices" --check-plan
+python3 "$slices" --approve-checks REVIEWED_SHA256
+python3 "$slices" --verify-unit T003.1
+```
+
+Use `/slice-verify T003.1` in an idle, trusted Pi session for the same manual
+check. Add `--feature FEATURE` to the CLI if selection is ambiguous. The
+manual check leaves the Spec Slices queue intact. The existing resume-after
+command runs the same approved checks on the named unit before returning the
+next work order or parent review. The command verifies the explicitly named
+unit. Verify each unit in order when advancing through a split task.
+
+```sh
+python3 "$slices" --task resume --after T003.1 --evidence evidence.txt
+```
+
+The runner reports the checks executed, return codes, elapsed time, recognized
+test totals from the end of each log, and paths to full logs and the JSON receipt
+in the private local state directory. A failing command, timeout or detected
+change in declared inputs prevents the resume-after request. Remaining commands are skipped
+after a failure. The JSON receipt and logs remain available for inspection.
+Checks run again on each request. The tool does not infer functional acceptance
+from exit codes. Keep project evidence and the existing story acceptance gates.
+
+An edited plan must be reviewed again. The gate checks the Git revision,
+current task, plan, the files named in each check's `inputs`, and the resume
+evidence file. Use checks that leave those files intact. A plain
+`--task resume` only reads the queue. Projects without a plan retain the
+existing resume flow. The Pi harness and model budget still apply to the
+resume work order. Manual verification is offline.
+
 
 ## How to use
 

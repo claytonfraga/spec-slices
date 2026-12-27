@@ -169,6 +169,26 @@ export default function (pi: ExtensionAPI) {
         "Stop after the first increment or a blocker."
     } finally { running = false }
   }
+  pi.registerCommand("slice-verify", {
+    description: "Run the locally approved checks for a unit, e.g. /slice-verify T003.1",
+    async handler(args, ctx) {
+      const id = args.trim()
+      if (!ctx.isProjectTrusted?.() || !ctx.isIdle() || !/^T[0-9]+[A-Za-z]*(?:-[A-Za-z0-9]+)*(?:\.[1-9][0-9]*)?$/.test(id)) {
+        ctx.ui.notify("Use /slice-verify UNIT in an idle, trusted project.", "warning")
+        return
+      }
+      try {
+        const result = await pi.exec("python3", [script, "--verify-unit", id], {
+          cwd: ctx.cwd, signal: ctx.signal, timeout: 315000, maxBuffer: 65536,
+        })
+        if (result.killed || result.truncated) throw Error("Verification interrupted or output too large")
+        const output = result.stdout.trim() || result.stderr.trim()
+        ctx.ui.notify(output || "Spec Slices: no verification result.", result.code === 0 ? "info" : "warning")
+      } catch (error) {
+        ctx.ui.notify("Spec Slices verification did not finish: " + String(error), "warning")
+      }
+    },
+  })
   pi.registerCommand("slice-run", {
     description: "Schedule the current Spec Slices queue and delegate independent tasks when possible",
     async handler(args, ctx) {
@@ -192,6 +212,7 @@ export default function (pi: ExtensionAPI) {
         "\nWhen asked to implement the Spec Slices queue, inspect the first open task with " +
         resume + ". " +
         "For a verified prior unit, add --after UNIT --evidence FILE using current project evidence. " +
+        "Approved unit checks run automatically on that resume. If a check fails, inspect its result before continuing. " +
         "Work on one unit at a time and record its check, evidence and next ID. " +
         "For BDD, reuse acceptance/steps and validate .feature files with npm --prefix acceptance run check. " +
         "To initialize a new suite on request use node " + JSON.stringify(join(script, "../../bdd/init.mjs")) + ". " +

@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import re
+import sys
 
 TASK = re.compile(rb"^[-+*][ \t]+\[([ xX~])\][ \t]+(?:\*\*)?(T[0-9]+[A-Za-z]*(?:-[A-Za-z0-9]+)*)(?=[ \t\r\n*:]|$)")
 
@@ -84,7 +85,7 @@ def resume(packet, steps, args, layout):
         packet.update(unit=f"{task}.{completed+1}", action=action, check=check, units=len(steps))
 
 
-def emit(args, api, review, count, capacity, validate):
+def select(args, api, review):
     folder = review.scope(args.feature)
     if folder is None:
         raise ValueError("No feature")
@@ -116,6 +117,15 @@ def emit(args, api, review, count, capacity, validate):
             any(not isinstance(x, str) or not x.strip() for x in step) for step in steps):
         raise ValueError("Expected [action, check] pairs")
     packet = dict(task=task, status=status, sources=sources, original=raw[start:end].decode())
+    return folder, raw, packet, steps
+
+
+def emit(args, api, review, count, capacity, validate):
+    selected = select(args, api, review)
+    _, _, original, steps = selected
+    packet = dict(original)
+    task = packet["task"]
+    _, dot, number = args.task.partition(".")
     if args.task == "resume":
         resume(packet, steps, args, api.layout)
     elif dot:
@@ -135,6 +145,19 @@ def emit(args, api, review, count, capacity, validate):
     if count(output.encode()) > limit:
         raise ValueError("Task exceeds budget. Select a single unit or adjust --limit")
     validate()
-    if api.layout.read(path) != raw:
+    if select(args, api, review) != selected:
         raise ValueError("Task changed, retry")
+    if args.after:
+        if __package__:
+            from . import verification
+        else:
+            import verification
+        result = verification.automatic(args, api, review, selected)
+        if result is not None:
+            if result["status"] != "passed":
+                print(json.dumps(result, ensure_ascii=False))
+                raise SystemExit(1)
+            # Keep the work order's context budget intact. The complete receipt
+            # is available independently of the stdout packet.
+            print("Spec Slices | Verification passed | " + result["report"], file=sys.stderr)
     print(output, end="")

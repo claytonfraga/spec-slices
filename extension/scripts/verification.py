@@ -1,0 +1,252 @@
+"""Run locally approved unit checks without invoking a model or shell."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+from tempfile import NamedTemporaryFile, mkdtemp
+from time import monotonic
+
+if __package__:
+    from . import layout, units
+else:
+    import layout, units
+
+UNIT = re.compile(r"T[0-9]+[A-Za-z]*(?:-[A-Za-z0-9]+)*(?:\.[1-9][0-9]*)?")
+MAX_SECONDS = 300
+
+
+def _object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate key in unit-checks.json")
+    return result
+
+
+def plan(folder):
+    path = layout.safe(folder / "unit-checks.json")
+    if not path.exists():
+        return None
+    with path.open("rb") as stream:
+        raw = stream.read(65537)
+    if len(raw) > 65536:
+        raise ValueError("unit-checks.json exceeds 64 KiB")
+    checks = json.loads(raw, object_pairs_hook=_object)
+    if not isinstance(checks, dict) or not checks:
+        raise ValueError("Expected a nonempty mapping of unit IDs in unit-checks.json")
+    for unit, commands in checks.items():
+        if not UNIT.fullmatch(unit) or not isinstance(commands, list) or not 1 <= len(commands) <= 8:
+            raise ValueError(f"Expected 1 to 8 checks for a unit ID: {unit}")
+        names = set()
+        budget = 0
+        for command in commands:
+            if not isinstance(command, dict) or set(command) - {"id", "argv", "timeout", "cwd", "inputs"}:
+                raise ValueError(f"Invalid check fields for {unit}")
+            name, argv = command.get("id"), command.get("argv")
+            timeout, cwd = command.get("timeout", 30), command.get("cwd", ".")
+            if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name)
+                    or name in names or not isinstance(argv, list) or not argv
+                    or any(not isinstance(arg, str) or "\0" in arg for arg in argv) or not argv[0]
+                    or type(timeout) is not int or not 1 <= timeout <= MAX_SECONDS
+                    or not isinstance(cwd, str) or not cwd or "\0" in cwd):
+                raise ValueError(f"Invalid check for {unit}")
+            _directory(cwd)
+            inputs = command.get("inputs", [])
+            if not isinstance(inputs, list) or any(not isinstance(path, str) for path in inputs):
+                raise ValueError(f"Invalid declared check inputs for {unit}")
+            for input_name in inputs:
+                _directory(input_name)
+            names.add(name)
+            budget += timeout
+        if budget > MAX_SECONDS:
+            raise ValueError(f"Checks for {unit} exceed the total timeout budget")
+    return {"path": str(path), "sha256": sha256(raw).hexdigest(), "units": checks}
+
+
+def _directory(name):
+    path = Path(name)
+    if path.is_absolute() or ".." in path.parts:
+        raise ValueError("Check cwd must be project-relative")
+    return layout.safe(path)
+
+
+def _cancel(_number, _frame):
+    raise KeyboardInterrupt
+
+
+def _execute(command, log):
+    cwd = _directory(command.get("cwd", "."))
+    with log.open("xb") as stream:
+        try:
+            process = subprocess.Popen(command["argv"], cwd=cwd, stdin=subprocess.DEVNULL,
+                                       stdout=stream, stderr=subprocess.STDOUT,
+                                       start_new_session=os.name == "posix")
+        except OSError as exc:
+            stream.write(str(exc).encode(errors="replace"))
+            return "launch_error", None
+        try:
+            code = process.wait(timeout=command.get("timeout", 30))
+        except (subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
+            if os.name == "posix":
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            else:
+                process.kill()
+            process.wait()
+            if isinstance(exc, KeyboardInterrupt):
+                raise
+            return "timeout", None
+    return ("passed" if code == 0 else "failed"), code
+
+
+def state_directory(feature, *, create):
+    root = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    if not root.is_absolute():
+        raise ValueError("Expected an absolute XDG_STATE_HOME")
+    root = root / "spec-slices-verification"
+    key = sha256(os.fsencode(Path.cwd()) + b"\0" + os.fsencode(feature)).hexdigest()
+    folder = root / key
+    for directory in (root, folder):
+        if directory.is_symlink():
+            raise ValueError("Unsafe verification state path")
+        if create:
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if directory.exists() and (not directory.is_dir() or
+                                   os.name == "posix" and directory.stat().st_mode & 0o077):
+            raise ValueError("Expected a private verification state directory (mode 0700)")
+    return folder
+
+
+def approved(feature):
+    file = state_directory(feature, create=False) / "approved"
+    if file.is_symlink():
+        raise ValueError("Unsafe verification approval")
+    return file.read_text(encoding="ascii").strip() if file.is_file() else None
+
+
+def require_approval(config, feature):
+    if config["sha256"] != approved(feature):
+        raise ValueError("Inspect --check-plan and approve its SHA256 locally with --approve-checks")
+
+
+def approve(feature, digest):
+    folder = state_directory(feature, create=True)
+    with NamedTemporaryFile(mode="w", encoding="ascii", dir=folder, delete=False) as stream:
+        temporary = Path(stream.name)
+        stream.write(digest + "\n")
+    try:
+        temporary.replace(folder / "approved")
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def snapshot(args, api, review, feature, config, unit, selected, evidence=None):
+    files = {name for step in config["units"][unit] for name in step.get("inputs", [])}
+    if evidence is not None:
+        files.add(evidence)
+
+    def read():
+        try:
+            revision = subprocess.run(["git", "rev-parse", "--verify", "HEAD"],
+                                      capture_output=True, check=False, timeout=5).stdout.decode().strip()
+        except (OSError, subprocess.TimeoutExpired):
+            revision = None
+        hashes = {}
+        for name in sorted(files):
+            with _directory(name).open("rb") as stream:
+                digest = sha256()
+                for block in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(block)
+                hashes[name] = digest.hexdigest()
+        return revision or None, plan(feature), units.select(args, api, review), hashes
+
+    before = read()
+    if before[1:3] != (config, selected):
+        raise ValueError("Work order or verification plan changed, retry")
+    return before, read
+
+
+def run(config, unit, feature, before, snapshot):
+    folder = Path(mkdtemp(prefix="verify-", dir=state_directory(feature, create=True)))
+    steps = []
+    status = "passed"
+    # Pi can send SIGTERM when a verification is cancelled.
+    previous = signal.signal(signal.SIGTERM, _cancel)
+    try:
+        for command in config["units"][unit]:
+            if status != "passed":
+                steps.append({"id": command["id"], "status": "not_run"})
+                continue
+            log = folder / (command["id"] + ".log")
+            start = monotonic()
+            status, code = _execute(command, log)
+            with log.open("rb") as stream:
+                stream.seek(max(0, log.stat().st_size - 32768))
+                tail = stream.read().decode(errors="replace")
+            pattern = (r"Tests run: \d+, Failures: \d+, Errors: \d+, Skipped: \d+"
+                       r"|BUILD (?:SUCCESS|FAILURE)|\b\d+ (?:passed|failed|skipped|errors?)\b")
+            summary = list(dict.fromkeys(re.findall(pattern, tail)))[-8:]
+            steps.append(dict(id=command["id"], status=status, exit_code=code,
+                              seconds=round(monotonic() - start, 3), log=str(log),
+                              test_summary=summary))
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+    try:
+        unchanged = snapshot() == before
+    except (ValueError, OSError):
+        unchanged = False
+    if not unchanged:
+        status = "changed_inputs"
+    result = dict(unit=unit, status=status, executed=sum("exit_code" in step for step in steps),
+                  plan_sha256=config["sha256"], revision=before[0], checks=steps,
+                  report=str(folder / "result.json"))
+    (folder / "result.json").write_text(json.dumps(result, ensure_ascii=False) + "\n", encoding="utf-8")
+    return result
+
+
+def manual(args, api, review):
+    feature = review.scope(args.feature)
+    if feature is None:
+        raise ValueError("No feature")
+    config = plan(feature)
+    if config is None:
+        raise ValueError("No unit-checks.json for this feature")
+    if args.check_plan:
+        return dict(config, approved=config["sha256"] == approved(feature))
+    if args.approve_checks is not None:
+        if args.approve_checks != config["sha256"]:
+            raise ValueError("Verification plan SHA256 changed or incorrect")
+        approve(feature, config["sha256"])
+        return {"approved": True, "path": config["path"], "sha256": config["sha256"]}
+    require_approval(config, feature)
+    key = args.verify_unit
+    if key not in config["units"]:
+        raise ValueError(f"No configured checks for {key}")
+    args.task = key
+    selected = units.select(args, api, review)
+    steps = selected[3]
+    _, dot, index = key.partition(".")
+    if (dot and int(index) > len(steps)) or (not dot and steps):
+        raise ValueError("Expected an existing unit ID or an unsplit task ID")
+    return run(config, key, feature, *snapshot(args, api, review, feature, config, key, selected))
+
+
+def automatic(args, api, review, selected):
+    feature = selected[0]
+    config = plan(feature)
+    previous = approved(feature)
+    if config is None:
+        if previous is not None:
+            raise ValueError("The approved verification plan is missing")
+        return None
+    key = args.after
+    if key in config["units"] or previous is not None:
+        require_approval(config, feature)
+    if key in config["units"]:
+        return run(config, key, feature, *snapshot(
+            args, api, review, feature, config, key, selected, args.evidence))
+    return None

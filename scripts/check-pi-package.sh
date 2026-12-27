@@ -15,12 +15,13 @@ const manifest = JSON.parse(readFileSync("package.json", "utf8"));
 assert(manifest.keywords.includes("pi-package"));
 const adapter = await import(manifest.pi.extensions[0]);
 const hooks = new Map();
-let command;
+const commands = new Set();
 adapter.default({
-  registerCommand: (name) => { command = name; },
+  registerCommand: (name) => { commands.add(name); },
   on: (name, fn) => hooks.set(name, fn)
 });
-assert.equal(command, "slice-run");
+assert(commands.has("slice-run"));
+assert(commands.has("slice-verify"));
 const response = hooks.get("before_agent_start")({
   messageType: "user",
   prompt: "Explain Spec Slices",

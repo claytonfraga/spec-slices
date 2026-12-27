@@ -265,6 +265,9 @@ def execute():
                          help="plan a bounded batch of independent stories without launching workers")
     parser.add_argument("--agent-workers", type=int, help="available isolated workers in the calling agent")
     actions.add_argument("--task", help="show a task or one unit, e.g. next, resume, T010 or T010.2")
+    actions.add_argument("--check-plan", action="store_true", help="inspect the unit verification plan offline")
+    actions.add_argument("--approve-checks", metavar="SHA256", help="approve the inspected verification plan locally")
+    actions.add_argument("--verify-unit", metavar="UNIT", help="run configured checks for a task or unit offline")
     parser.add_argument("--after", metavar="UNIT", help="resume after this verified unit of the first open task")
     parser.add_argument("--evidence", metavar="FILE", help="project-relative evidence file for --after")
     actions.add_argument("--restore", action="store_true", help="restore all indexed Markdown offline")
@@ -293,6 +296,19 @@ def execute():
     if args.after is not None or args.evidence is not None:
         if args.task != "resume" or not args.after or not args.evidence:
             parser.error("Use --task resume --after UNIT --evidence FILE")
+    if args.check_plan or args.approve_checks is not None or args.verify_unit is not None:
+        if any(v is not None for v in (args.find, args.read, args.focus, args.review_id,
+                                        args.limit)) or args.keep_originals:
+            parser.error("Verification can select a feature, not review or context options")
+        if __package__:
+            from . import review, verification
+        else:
+            import review, verification
+        result = verification.manual(args, sys.modules[__name__], review)
+        print(json.dumps(result, ensure_ascii=False))
+        if args.verify_unit is not None and result["status"] != "passed":
+            raise SystemExit(1)
+        return
     lookup = args.page is not None or args.map is not None or args.status
     if lookup != (args.review_id is not None):
         parser.error("Use --review-id with --page, --map or --status")
