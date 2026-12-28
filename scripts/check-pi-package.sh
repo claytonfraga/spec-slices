@@ -14,6 +14,10 @@ import { resolve } from "node:path";
 
 const manifest = JSON.parse(readFileSync("package.json", "utf8"));
 assert(manifest.keywords.includes("pi-package"));
+const readme = readFileSync("README.md", "utf8");
+const guide = "https://github.com/claytonfraga/spec-slices/blob/release/0.6/docs/pi-workflow.md";
+assert(readme.includes(guide + "#portuguese-prompt-for-pi"));
+assert(!readme.includes("](docs/pi-workflow.md"));
 const adapter = await import(manifest.pi.extensions[0]);
 const hooks = new Map();
 const commands = new Set();
