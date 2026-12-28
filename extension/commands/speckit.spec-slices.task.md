@@ -42,5 +42,12 @@ ranked references, run the following command from the project root.
 
 The original Markdown and project gates govern completion. A stale checkpoint
 requires revalidation. Preserve the result and evidence before handing off.
+
+Apply `.specify/extensions/spec-slices/guidance/requirements.md` by default.
+Keep functional and nonfunctional requirements observable, source-linked and
+verifiable. Use `requirements.acceptance_automation` (default `required`).
+Apply readiness and completion to the selected unit. Accept evidence rather
+than declarations, resolve ambiguity from governing sources, and continue
+independent work. Read only the active requirement, dependencies and evidence.
 In interactive Pi, use /slice-focus for one unit or /slice-flow for a sequence
 of guarded session handoffs when the user requests continued execution.

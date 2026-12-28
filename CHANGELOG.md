@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Apply a bundled requirements policy by default across Spec Kit templates, Spec Slices task work orders and Pi queue guidance.
+- Add project-level `requirements.acceptance_automation` modes and validate them when the installed CLI loads project settings.
+- Keep the policy available offline and require source-linked acceptance evidence, objective readiness/completion and focused context.
+
 ## 0.7.0
 
 - Build token-budgeted work orders with exact references, dependency expansion, BM25 and source ranges.

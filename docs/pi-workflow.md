@@ -35,6 +35,11 @@ python3 "$SLICES" --help
 If you also use Spec Kit prompts and hooks, follow the
 [Spec Kit installation steps](../README.md#install-with-spec-kit) and check
 `specify extension info spec-slices`. Those prompts can call a separate copy.
+Releases containing this integration include the functional and nonfunctional
+requirements policy at `.specify/extensions/spec-slices/guidance/requirements.md`.
+It works offline. Set `requirements.acceptance_automation` to `required`,
+`preferred` or `not-required` in `.specify/spec-slices.json` when the project's
+acceptance policy differs from the default.
 Set `SLICES=.specify/extensions/spec-slices/scripts/slices.py` to test the
 project copy. Check for `--verify-unit` in each copy's help. The Pi npm
 package alone does not install the project's `/speckit.*` prompts.

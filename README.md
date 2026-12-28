@@ -30,6 +30,15 @@ Paste this into Pi as an ordinary message to request continuous, sequential
 work. The [full walkthrough](docs/pi-workflow.md) covers the first run,
 approval of executable checks, interruption and recovery.
 
+The requirements policy in this integration applies automatically to
+Spec Kit and Spec Slices work when installed from a release containing it.
+Both releases listed above predate this integration. The policy is
+`.specify/extensions/spec-slices/guidance/requirements.md`. It defines
+source-linked criteria, objective readiness and completion, evidence-based
+closure, selective context and freedom to choose implementation means.
+Deterministic structure is checked by tools when available; semantic adequacy
+remains an agent judgment. The installed copy works offline.
+
 ```text
 Use Spec Slices 0.6.4 to inspect the current project and the first open
 unit now. Prepare missing verification plans using the acceptance criteria.
@@ -370,6 +379,24 @@ keys into the project's `.specify/spec-slices.json`.
 | `harness` | Uses the Pi provider and model configured on this machine when session metadata is absent |
 | `limit` | Sets a per-page and per-task response ceiling in tokens. The available budget can reduce it further |
 | `task_pages` | Places boundaries around each open top-level task item in `tasks.md` during review |
+
+The default requirements gate requires automatable acceptance criteria. A
+project may change this only when its domain or governance requires expert
+observation.
+
+```json
+{
+  "requirements": {
+    "acceptance_automation": "required"
+  }
+}
+```
+
+Allowed values are `required`, `preferred` and `not-required`. The default is
+`required`. Under `preferred`, the project must identify the observable manual
+procedure and evidence for criteria without a reliable automated oracle. Use
+`not-required` only with a project-grounded reason. This setting does not
+weaken requirement traceability or evidence-based completion.
 
 Outside Pi this profile resolves the selected provider and model from
 Pi settings and models.json. Only a local HTTP llama-server is supported.
