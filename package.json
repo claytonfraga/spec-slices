@@ -1,7 +1,7 @@
 {
   "name": "@claytonfraga/spec-slices",
-  "version": "0.6.4",
-  "description": "Navigate Spec Kit tasks in Pi, verify units with local checks and resume from evidence.",
+  "version": "0.6.5",
+  "description": "Evidence-based requirements gates, Spec Kit task slices and local verification in Pi.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -16,6 +16,7 @@
     "extension/spec-slices.schema.json",
     "extension/scripts/*.py",
     "extension/scripts/vendor",
+    "extension/guidance/",
     "docs/pi-workflow.md",
     "CHANGELOG.md",
     "CITATION.cff"

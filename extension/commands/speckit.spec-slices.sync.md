@@ -1,8 +1,13 @@
 ---
 description: Refresh the document index and choose relevant pages for review
 ---
-From the workspace root, use the shell tool to execute this command.
-Wait for success before proceeding.
+From the workspace root, use the shell tool to execute the review command and
+wait for success. During the `after_analyze` hook, keep the restored source
+documents intact:
+
+    python3 .specify/extensions/spec-slices/scripts/slices.py --review --keep-originals
+
+For other lifecycle stages, publish the refreshed slices:
 
     python3 .specify/extensions/spec-slices/scripts/slices.py --review
 
@@ -51,3 +56,32 @@ speckit.spec-slices.restore. Review again after that operation. Resume that work
 
 For a single task use speckit.spec-slices.task with the ID or next.
 Only edit the task in the source part returned by --task.
+
+## Requirements policy during Spec Kit lifecycle hooks
+
+The extension installed this policy at
+`.specify/extensions/spec-slices/guidance/requirements.md`. When this command
+is running as an automatic Spec Kit hook, identify the stage that just
+finished and apply only the relevant part of that policy to the artifact
+created or changed by that stage:
+
+- After constitution, specification or clarification, check that obligations
+  have authoritative sources, observable outcomes and stable identifiers.
+- After planning, check that each requirement has a plausible design and
+  verification approach without prescribing implementation choices.
+- After task generation, check that tasks trace to requirements and evidence,
+  and that readiness and completion are objective.
+- After checklist generation, check that items assess the requirements artifact,
+  cite a source or identify a gap, and are not described as delivery evidence.
+- After implementation or analysis, check claims against revision-relevant
+  evidence. Never treat a declaration as evidence or close a task here.
+
+Correct only supported, local defects in the current artifact. After
+`after_analyze`, this is a read-only assessment: compare the analysis with
+relevant sources and evidence and report mismatches, but do not edit project
+artifacts. If a decision or target cannot be derived from governing project
+sources, identify only the affected obligation as pending and continue
+independent work. Do not create a second requirement matrix or reload the full
+specification when its relevant pages are already available. The refresh
+command itself remains a lossless index operation and must not rewrite
+generated indexes.

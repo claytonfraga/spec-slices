@@ -65,6 +65,16 @@
         }
       },
       "description": "CLI enforces ordered bounds and a ratio sum below one. Defaults to fixed with limit, otherwise percent."
+    },
+    "requirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "acceptance_automation": {
+          "enum": ["required", "preferred", "not-required"],
+          "default": "required"
+        }
+      }
     }
   }
 }

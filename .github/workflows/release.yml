@@ -52,6 +52,7 @@ jobs:
         run: |
           sh scripts/package.sh
           sh scripts/package-pi.sh
+          sh scripts/check-extension-package.sh dist/spec-slices-*.zip
           sh scripts/check-pi-package.sh dist/*.tgz
       - name: Validate npm publication for a release tag
         if: startsWith(github.ref, 'refs/tags/v')

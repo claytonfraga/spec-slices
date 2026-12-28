@@ -116,7 +116,9 @@ def select(args, api, review):
     if not isinstance(steps, list) or any(not isinstance(step, list) or len(step) != 2 or
             any(not isinstance(x, str) or not x.strip() for x in step) for step in steps):
         raise ValueError("Expected [action, check] pairs")
-    packet = dict(task=task, status=status, sources=sources, original=raw[start:end].decode())
+    packet = dict(task=task, status=status, sources=sources, original=raw[start:end].decode(),
+                  requirements_policy={"acceptance_automation": getattr(args, "acceptance_automation", "required"),
+                                       "guidance": str(Path(__file__).resolve().parents[1] / "guidance" / "requirements.md")})
     return folder, raw, packet, steps
 
 

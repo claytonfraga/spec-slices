@@ -2,8 +2,8 @@ schema_version: "1.0"
 extension:
   id: spec-slices
   name: Spec Slices
-  version: "0.6.4"
-  description: Lossless, model-aware Markdown slices for local Spec Kit workflows
+  version: "0.6.5"
+  description: Evidence-based requirements gates and lossless, model-aware Markdown slices for Spec Kit
   author: "Clayton Vieira Fraga Filho (https://github.com/claytonfraga)"
 requires:
   speckit_version: ">=1.4.9"
@@ -31,6 +31,10 @@ hooks:
     command: speckit.spec-slices.sync
     optional: false
     description: Run python3 .specify/extensions/spec-slices/scripts/slices.py --review
+  after_checklist:
+    command: speckit.spec-slices.sync
+    optional: false
+    description: Review requirement coverage and evidence through the Spec Slices policy
   before_implement:
     command: speckit.spec-slices.restore
     optional: false
@@ -47,6 +51,10 @@ hooks:
     command: speckit.spec-slices.sync
     optional: false
     description: Run python3 .specify/extensions/spec-slices/scripts/slices.py --review
+  after_analyze:
+    command: speckit.spec-slices.sync
+    optional: false
+    description: Read-only assessment of analysis claims; retain restored source documents
   after_constitution:
     command: speckit.spec-slices.sync
     optional: false
