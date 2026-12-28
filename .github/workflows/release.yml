@@ -55,7 +55,7 @@ jobs:
           sh scripts/check-pi-package.sh dist/*.tgz
       - name: Validate npm publication for a release tag
         if: startsWith(github.ref, 'refs/tags/v')
-        run: npm publish ./dist/*.tgz --access public --ignore-scripts --tag legacy --dry-run
+        run: npm publish ./dist/*.tgz --access public --ignore-scripts --tag latest --dry-run
       - name: Verify packaged BDD starter in Chromium and Firefox
         run: |
           npx --yes playwright@1.66.1 install --with-deps chromium firefox
@@ -88,7 +88,7 @@ jobs:
           if gh release view "$TAG" --json id >/dev/null 2>&1; then
             gh release view "$TAG" --json assets
           else
-            gh release create "$TAG" --verify-tag --latest=false --title "Spec Slices ${TAG#v}" --generate-notes dist/*.zip dist/*.tgz
+            gh release create "$TAG" --verify-tag --latest --title "Spec Slices ${TAG#v}" --generate-notes dist/*.zip dist/*.tgz
           fi
 
   npm-publish:
@@ -112,4 +112,4 @@ jobs:
           name: spec-slices-packages
           path: dist
       - name: Publish to npm with OIDC
-        run: npm publish ./dist/*.tgz --access public --provenance --ignore-scripts --tag legacy
+        run: npm publish ./dist/*.tgz --access public --provenance --ignore-scripts --tag latest

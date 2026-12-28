@@ -12,8 +12,8 @@ associate executable checks with that action.
 
 | Choose a release | What you get |
 |---|---|
-| [0.6.2 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.2) | Based on 0.6.1. Adds manual and automatic checks for configured units. Use this for the walkthrough below. |
-| [0.7.0 · npm experimental](https://github.com/claytonfraga/spec-slices/releases/tag/v0.7.0) | A separate line with focused context, persistent checkpoints and session handoffs. See [experimental commands](https://github.com/claytonfraga/spec-slices/blob/v0.7.0/README.md#focused-work-and-persistent-checkpoints). It lacks the 0.6.2 verification runner. |
+| [0.6.3 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.3) | Includes the 0.6.2 verification runner and the Pi workflow guide. Use this for the walkthrough below. |
+| [0.7.0 · npm experimental](https://github.com/claytonfraga/spec-slices/releases/tag/v0.7.0) | A separate line with focused context, persistent checkpoints and session handoffs. See [experimental commands](https://github.com/claytonfraga/spec-slices/blob/v0.7.0/README.md#focused-work-and-persistent-checkpoints). It lacks the 0.6.3 verification runner. |
 
 ## Quick start with Pi
 
@@ -21,7 +21,7 @@ From a project with a task list, a configured model and a running local
 tokenizer, install the default release once and start Pi.
 
 ```sh
-pi install npm:@claytonfraga/spec-slices@0.6.2
+pi install npm:@claytonfraga/spec-slices@0.6.3
 pi list
 pi
 ```
@@ -31,7 +31,7 @@ work. The [full walkthrough](docs/pi-workflow.md) covers the first run,
 approval of executable checks, interruption and recovery.
 
 ```text
-Use Spec Slices 0.6.2 to inspect the current project and the first open
+Use Spec Slices 0.6.3 to inspect the current project and the first open
 unit now. Prepare missing verification plans using the acceptance criteria.
 Follow the constitution, specification and plan. Implement one unit at a
 time, run its checks, resolve failures and record evidence. Complete each
@@ -46,7 +46,7 @@ The scheduler command `/slice-run` requests a single increment.
 
 ## Which command should I use?
 
-The following table describes 0.6.2. The `/speckit.*` commands require the
+The following table describes 0.6.3. The `/speckit.*` commands require the
 project's Spec Kit integration. The Pi adapter supplies `/slice-verify`
 and `/slice-run`.
 
@@ -62,7 +62,7 @@ and `/slice-run`.
 | Prepare for a tool that parses whole Markdown files | `/speckit.spec-slices.restore` | Reassembles the managed documents offline, preserving edits |
 
 These commands describe the requests made by the Pi prompts. Plain CLI task selectors read the queue.
-In 0.6.2, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
+In 0.6.3, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
 on the selected unit. To inspect a task without asking an agent to implement
 it, use the terminal commands in the [example](#before-and-after-one-task).
 
@@ -169,7 +169,7 @@ the target Spec Kit project, run the installation command and confirm the
 source when prompted.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.2/spec-slices-0.6.2.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.3/spec-slices-0.6.3.zip
 specify extension info spec-slices
 ```
 
@@ -190,7 +190,7 @@ adapter features. Other harnesses can call the CLI with an explicit tokenizer
 and context budget. The local tokenizer may report a different count for a
 model used by another harness.
 
-The installation URL above pins the 0.6.2 release. Check the installed scripts
+The installation URL above pins the 0.6.3 release. Check the installed scripts
 and Pi adapter against their release or Git revision when troubleshooting.
 
 ### Task units and Pi
@@ -206,7 +206,7 @@ pi list
 The npm tarball bundles the Python modules needed by the extension.
 Provide Python 3.10+ and a supported local tokenizer for review. No npm
 login is needed for public installation. To pin this release, use
-`pi install npm:@claytonfraga/spec-slices@0.6.2` for the default release. Use one adapter at a time.
+`pi install npm:@claytonfraga/spec-slices@0.6.3` for the default release. Use one adapter at a time.
 Move any manually copied `spec-slices.ts` out of Pi's extensions directory
 before restarting Pi. Keep the Spec Kit ZIP if you use its commands and hooks.
 
@@ -215,7 +215,7 @@ dependencies in the environment used to launch Pi.
 
 ```sh
 python3 -m pip install 'markdown-it-py>=3,<5'
-pi install git:github.com/claytonfraga/spec-slices@v0.6.2
+pi install git:github.com/claytonfraga/spec-slices@v0.6.3
 ```
 
 For a manual adapter installation, start from the target repository root
@@ -399,7 +399,7 @@ uses editable parts, restore the complete documents first as described
 below. From the target project root, run
 
 ```sh
-specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.2/spec-slices-0.6.2.zip
+specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.3/spec-slices-0.6.3.zip
 specify extension info spec-slices
 ```
 
@@ -407,7 +407,7 @@ specify extension info spec-slices
 
 Follow the [worked example](docs/pi-workflow.md#configure-checks-before-relying-on-automatic-verification)
 to connect two units to tests, inspect the plan, approve it and advance to
-parent review. These checks are available in the 0.6.2 release.
+parent review. These checks are available in the 0.6.3 release.
 
 | Field in `specs/<feature>/unit-checks.json` | Meaning |
 |---|---|
@@ -772,7 +772,7 @@ npm publication with provenance. The trusted publisher for
 `@claytonfraga/spec-slices` authorizes `claytonfraga/spec-slices` and
 `release.yml` through short-lived GitHub OIDC credentials.
 
-The 0.6 workflow publishes under `legacy`. Confirm the intended default
+The 0.6 workflow publishes under `latest`. Confirm the intended default
 separately with `npm dist-tag ls @claytonfraga/spec-slices`. Check the
 GitHub release assets and query the exact version on npm.
 If npm publication alone failed, dispatch the workflow on the same tag with

@@ -1,7 +1,7 @@
 {
   "name": "@claytonfraga/spec-slices",
-  "version": "0.6.2",
-  "description": "Lossless, token-budgeted Spec Kit navigation and task tools for Pi",
+  "version": "0.6.3",
+  "description": "Navigate Spec Kit tasks in Pi, verify units with local checks and resume from evidence.",
   "license": "MIT",
   "repository": {
     "type": "git",

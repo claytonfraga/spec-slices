@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.3
+
+- Bundle the full Pi workflow guide, English and Portuguese prompts, verification examples and recovery instructions.
+- Link directly to the guide from npm and the Pi gallery. Keep the 0.6.2 runtime and command set.
+
 ## 0.6.2
 
 - Add approved unit check plans and offline manual execution through `--verify-unit` and `/slice-verify`.

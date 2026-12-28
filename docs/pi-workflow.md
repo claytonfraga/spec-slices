@@ -1,4 +1,4 @@
-# Develop a project with Pi and Spec Slices 0.6.2
+# Develop a project with Pi and Spec Slices 0.6.3
 
 A **task** is a checkbox in the project's Markdown queue. A **unit** is one
 action and its check within that task. For example, returning a library book
@@ -21,7 +21,7 @@ pi --list-models
 npm dist-tag ls @claytonfraga/spec-slices
 ```
 
-For a new Pi installation, run `pi install npm:@claytonfraga/spec-slices@0.6.2`.
+For a new Pi installation, run `pi install npm:@claytonfraga/spec-slices@0.6.3`.
 If another adapter is active, keep one copy and restart Pi. With the default
 user-level npm installation, the terminal commands below use this path:
 
@@ -62,7 +62,7 @@ repeated development cycle and a stopping condition. It works across
 projects because the queue supplies the task IDs and technical details.
 
 ```text
-Use Spec Slices 0.6.2. Inspect the current project state and the first
+Use Spec Slices 0.6.3. Inspect the current project state and the first
 open unit now. Follow the project's constitution, specification and plan.
 Check the pending units for missing verification plans. Prepare focused
 checks from their acceptance criteria and respect local approval rules.
@@ -81,7 +81,7 @@ failed check, the evidence path and the exact action needed to resume.
 ### Portuguese prompt for Pi
 
 ```text
-Use o Spec Slices 0.6.2. Consulte agora o estado do projeto e a primeira
+Use o Spec Slices 0.6.3. Consulte agora o estado do projeto e a primeira
 unidade pendente. Siga a constituição, a especificação e o plano. Prepare
 as verificações estruturadas que faltam com base nos critérios de aceite,
 respeitando as aprovações do projeto.
@@ -99,7 +99,7 @@ e a ação necessária para retomar.
 ```
 
 This is an instruction to the model. Pi may stop at a session limit, a
-tool restriction or a required approval. The 0.6.2 adapter has no background
+tool restriction or a required approval. The 0.6.3 adapter has no background
 loop that restarts a stopped model. The exact prompt `Spec Slices: implement the queue` and `/slice-run` invoke the scheduler for **one increment**, which
 can dispatch workers. For a single local inference slot, use the ordinary
 message above and request sequential execution without workers.
