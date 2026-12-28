@@ -35,6 +35,11 @@ python3 "$SLICES" --help
 If you also use Spec Kit prompts and hooks, follow the
 [Spec Kit installation steps](../README.md#install-with-spec-kit) and check
 `specify extension info spec-slices`. Those prompts can call a separate copy.
+Releases containing this integration include the functional and nonfunctional
+requirements policy at `.specify/extensions/spec-slices/guidance/requirements.md`.
+It works offline. Set `requirements.acceptance_automation` to `required`,
+`preferred` or `not-required` in `.specify/spec-slices.json` when the project's
+acceptance policy differs from the default.
 Set `SLICES=.specify/extensions/spec-slices/scripts/slices.py` to test the
 project copy. Check for `--verify-unit` in each copy's help. The Pi npm
 package alone does not install the project's `/speckit.*` prompts.
@@ -212,7 +217,7 @@ If you cannot run that operation, quote the exact error or restriction.
 
 | Symptom | How to proceed |
 |---|---|
-| Pi cannot find a command | Check `pi list`, restart Pi and check both installation paths. The 0.7.0 experimental adapter has a different command set. |
+| Pi cannot find a command | Check `pi list`, restart Pi and check both installation paths. The 0.8.0 experimental adapter has a different command set. |
 | The tokenizer is unavailable | Check the selected local model and server URL. Use [server configuration](../README.md#install-with-spec-kit) to select the endpoint. |
 | No plan or no configured checks | Check the feature, its mappings and the exact ID. Inspect and approve the reviewed plan before retrying. |
 | `failed`, `launch_error`, `timeout` or `not_run` | Inspect the first failing log and exit code. Correct the check or implementation. Later commands may have been skipped. |

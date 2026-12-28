@@ -197,7 +197,7 @@ export default function (pi: ExtensionAPI) {
         "Work on one unit at a time and record its check, evidence and next ID. " +
         "For BDD, reuse acceptance/steps and validate .feature files with npm --prefix acceptance run check. " +
         "To initialize a new suite on request use node " + JSON.stringify(join(script, "../../bdd/init.mjs")) + ". " +
-        "Honor explicit selectors, scope and project validation rules.",
+        "Honor explicit selectors, scope and project validation rules. Keep functional and nonfunctional requirements observable and linked to authoritative sources and evidence. Apply readiness and completion to the selected unit. Automate acceptance by default and honor requirements.acceptance_automation when configured. Resolve ambiguity from current project sources, escalate indispensable decisions only, and continue independent work. Preserve choice of valid tools and order. Run deterministic checks in software and semantic review in the model. Completion claims are not evidence. Read only the selected unit, linked criteria and applicable requirements guidance.",
     }
   })
   // Track successful task inspections only within the current agent run.
@@ -350,6 +350,7 @@ function installFocus(pi: ExtensionAPI, update: (ctx: ExtensionContext) => void)
           "Stop on blockers or required approvals and report them.",
         flow ? "After successful checks and actual queue advancement only, end with a separate line: SLICE COMPLETE " + id :
           "Report checks, evidence, remaining work and blockers. Stop after this unit.",
+        "Apply the bundled requirements policy at .specify/extensions/spec-slices/guidance/requirements.md. Keep requirements observable and linked to sources and acceptance evidence. Use the project's requirements.acceptance_automation setting, default required. Check deterministic structure with software and semantic adequacy with the agent. Read only guidance relevant to this unit; do not treat claims as evidence.",
         "Additional user instructions: " + (state.instructions || "None."),
         "Current queue data (JSON): " + JSON.stringify(data),
       ].join("\n")

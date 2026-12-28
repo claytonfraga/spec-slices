@@ -39,6 +39,19 @@ class TaskViews(unittest.TestCase):
         self.invoke("--task", "T010.1", "--limit", 8, reject=True)
         self.invoke("--task", "next", "--used", 8191, reject=True)
 
+    def test_requirement_policy_defaults_and_project_overrides(self):
+        packet = json.loads(self.invoke("--task", "T010"))
+        self.assertEqual(packet["requirements_policy"]["acceptance_automation"], "required")
+        self.assertIn("guidance/requirements.md", packet["requirements_policy"]["guidance"])
+        config = Path(".specify/spec-slices.json")
+        config.write_text('{"requirements":{"acceptance_automation":"preferred"}}')
+        packet = json.loads(self.invoke("--task", "T010"))
+        self.assertEqual(packet["requirements_policy"]["acceptance_automation"], "preferred")
+        config.write_text('{"requirements":{"acceptance_automation":"invalid"}}')
+        self.invoke("--task", "T010", reject=True)
+        config.write_text('{"requirements":true}')
+        self.invoke("--task", "T010", reject=True)
+
     def test_resume_returns_one_check_without_advancing_the_parent(self):
         self.assertEqual(json.loads(self.invoke("--task", "resume"))["units"], {})
         self.units.write_text('{"T010":[["Return","Verify receipt"],["Log","Verify actor"]]}')

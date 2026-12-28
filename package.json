@@ -1,7 +1,7 @@
 {
   "name": "@claytonfraga/spec-slices",
-  "version": "0.7.0",
-  "description": "Budgeted Spec Kit context, local checkpoints and focused Pi sessions",
+  "version": "0.8.0",
+  "description": "Evidence-based requirements gates, budgeted Spec Kit context and focused Pi sessions",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -15,6 +15,7 @@
     "extension/requirements.txt",
     "extension/scripts/*.py",
     "extension/scripts/vendor",
+    "extension/guidance/",
     "docs/pi-workflow.md",
     "CHANGELOG.md",
     "CITATION.cff"

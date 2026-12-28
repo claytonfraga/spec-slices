@@ -49,10 +49,17 @@ def configured():
 def apply(args):
     config = Path(".specify/spec-slices.json")
     options = json.loads(config.read_bytes()) if config.is_file() else {}
-    if not isinstance(options, dict) or set(options) - {"harness", "limit", "task_pages"}:
+    if not isinstance(options, dict) or set(options) - {"harness", "limit", "task_pages", "requirements"}:
         raise ValueError("Invalid .specify/spec-slices.json")
     if options.get("harness") not in (None, "pi"):
         raise ValueError("Unknown harness")
+    requirements = options.get("requirements", {})
+    if not isinstance(requirements, dict) or set(requirements) - {"acceptance_automation"}:
+        raise ValueError("Invalid requirements settings")
+    automation = requirements.get("acceptance_automation", "required")
+    if automation not in ("required", "preferred", "not-required"):
+        raise ValueError("Invalid acceptance_automation")
+    args.acceptance_automation = automation
     args.task_pages = options.get("task_pages", False)
     if type(args.task_pages) is not bool:
         raise ValueError("task_pages must be boolean")
