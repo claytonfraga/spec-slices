@@ -257,7 +257,7 @@ export default function (pi: ExtensionAPI) {
         "Work on one unit at a time and record its check, evidence and next ID. " +
         "For BDD, reuse acceptance/steps and validate .feature files with npm --prefix acceptance run check. " +
         "To initialize a new suite on request use node " + JSON.stringify(join(script, "../../bdd/init.mjs")) + ". " +
-        "Honor explicit selectors, scope and project validation rules.",
+        "Honor explicit selectors and project validation rules. Apply .specify/extensions/spec-slices/guidance/requirements.md by default, reading only portions relevant to this unit. Keep functional and nonfunctional requirements observable, source-linked and verifiable. Apply readiness and completion to the selected unit. Automate acceptance by default and honor requirements.acceptance_automation. Resolve ambiguity from project sources, escalate indispensable decisions only and continue independent work. Preserve choice of valid tools and order. Use software for deterministic checks and the agent for semantic judgments. Claims are not evidence.",
     }
   })
   // Track successful task inspections only within the current agent run.

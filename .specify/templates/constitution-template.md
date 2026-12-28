@@ -44,6 +44,14 @@
 <!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
 [GOVERNANCE_RULES]
+
+## Requirements and delivery evidence
+
+Functional and nonfunctional obligations must be observable, source-linked
+and verifiable. Apply the installed Spec Slices requirements policy from
+specification through delivery. Use project-native documents and avoid
+duplicating requirement records. Resolve ambiguity from governing sources,
+escalate indispensable decisions only, and continue independent work.
 <!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
 
 **Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]

@@ -6,6 +6,7 @@ trap 'rm -rf "$build"' EXIT
 tar -xzf "$archive" -C "$build"
 cd "$build/package"
 test -s docs/pi-workflow.md
+test -s extension/guidance/requirements.md
 test -s extension/spec-slices.schema.json
 python3 -B -S extension/scripts/slices.py --help >/dev/null
 node --input-type=module <<'JS'

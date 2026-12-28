@@ -15,6 +15,11 @@ description: "Task list template for feature implementation"
 
 ## Format: `[ID] [P?] [Story] Description`
 
+Each task references its source requirement and acceptance evidence. A task is
+ready when its source, observable scope, dependencies and acceptance rule are
+available. It is done when each applicable criterion has revision-relevant
+evidence. Completion statements alone are not evidence.
+
 - **[P]**: Can run in parallel (different files, no dependencies)
 - **[Story]**: Which user story this task belongs to (e.g., US1, US2, US3)
 - Include exact file paths in descriptions

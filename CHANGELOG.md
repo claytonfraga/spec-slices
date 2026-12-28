@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.5
+
+- Apply the bundled requirements gate by default in Spec Kit templates, task work orders and Pi guidance.
+- Link observable functional and nonfunctional criteria to authoritative sources and revision-relevant evidence. Keep readiness and completion objective.
+- Add `requirements.acceptance_automation` with `required` as the default and documented manual-observation modes.
+- Package the policy for offline use and preserve the 0.6.4 task, verification, budget and document formats.
+
 ## 0.6.4
 
 - Resolve per-slot percentage budgets with configurable bounds, strict headroom and Pi output protection. Preserve fixed project limits.

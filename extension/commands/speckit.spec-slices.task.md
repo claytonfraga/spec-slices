@@ -16,6 +16,13 @@ use the actual unit ID and a quoted project-relative file path:
 
     python3 .specify/extensions/spec-slices/scripts/slices.py --task resume --after T010.1 --evidence "reports/receipt.json"
 
+Apply `.specify/extensions/spec-slices/guidance/requirements.md` by default.
+Keep functional and nonfunctional requirements observable, source-linked and
+verifiable. Use `requirements.acceptance_automation` (default `required`).
+Apply readiness and completion to the selected unit. Accept evidence rather
+than declarations, resolve ambiguity from governing sources, and continue
+independent work. Read only the active requirement, dependencies and evidence.
+
 An approved unit check plan runs automatically on --after. If a check or
 approval is missing or fails, report the blocker and inspect the receipt.
 Run a configured check independently with --verify-unit T010.1 when needed.

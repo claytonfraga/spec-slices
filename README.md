@@ -12,8 +12,15 @@ associate executable checks with that action.
 
 | Choose a release | What you get |
 |---|---|
-| [0.6.4 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.4) | Includes hybrid context budgets, unit verification and the Pi workflow guide. Use this for the walkthrough below. |
-| [0.7.0 · npm experimental](https://github.com/claytonfraga/spec-slices/releases/tag/v0.7.0) | A separate line with focused context, persistent checkpoints and session handoffs. See [experimental commands](https://github.com/claytonfraga/spec-slices/blob/v0.7.0/README.md#focused-work-and-persistent-checkpoints). It lacks the 0.6.4 verification runner. |
+| [0.6.5 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.5) | Evolves 0.6.4 with the default requirements gate. Keeps hybrid context budgets, approved unit verification and the Pi workflow guide. Use this for the walkthrough below. |
+| [0.7.0 · npm experimental](https://github.com/claytonfraga/spec-slices/releases/tag/v0.7.0) | A separate line with focused context, persistent checkpoints and session handoffs. See [experimental commands](https://github.com/claytonfraga/spec-slices/blob/v0.7.0/README.md#focused-work-and-persistent-checkpoints). It remains separate from the 0.6.5 verification runner. |
+
+Spec Slices 0.6.5 applies the bundled requirements policy by default in
+Spec Kit and Pi. It keeps existing project Markdown and identifiers, links
+observable acceptance criteria to sources and evidence, and checks objective
+readiness and completion. The policy works offline from the installed
+package. Automated acceptance is the default. A project can select
+`preferred` or `not-required` when expert observation is justified.
 
 ## Quick start with Pi
 
@@ -21,7 +28,7 @@ From a project with a task list, a configured model and a running local
 tokenizer, install the default release once and start Pi.
 
 ```sh
-pi install npm:@claytonfraga/spec-slices@0.6.4
+pi install npm:@claytonfraga/spec-slices@0.6.5
 pi list
 pi
 ```
@@ -31,7 +38,7 @@ work. The [full walkthrough](docs/pi-workflow.md) covers the first run,
 approval of executable checks, interruption and recovery.
 
 ```text
-Use Spec Slices 0.6.4 to inspect the current project and the first open
+Use Spec Slices 0.6.5 to inspect the current project and the first open
 unit now. Prepare missing verification plans using the acceptance criteria.
 Follow the constitution, specification and plan. Implement one unit at a
 time, run its checks, resolve failures and record evidence. Complete each
@@ -46,7 +53,7 @@ The scheduler command `/slice-run` requests a single increment.
 
 ## Which command should I use?
 
-The following table describes 0.6.4. The `/speckit.*` commands require the
+The following table describes 0.6.5. The `/speckit.*` commands require the
 project's Spec Kit integration. The Pi adapter supplies `/slice-verify`
 and `/slice-run`.
 
@@ -62,7 +69,7 @@ and `/slice-run`.
 | Prepare for a tool that parses whole Markdown files | `/speckit.spec-slices.restore` | Reassembles the managed documents offline, preserving edits |
 
 These commands describe the requests made by the Pi prompts. Plain CLI task selectors read the queue.
-In 0.6.4, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
+In 0.6.5, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
 on the selected unit. To inspect a task without asking an agent to implement
 it, use the terminal commands in the [example](#before-and-after-one-task).
 
@@ -169,7 +176,7 @@ the target Spec Kit project, run the installation command and confirm the
 source when prompted.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.4/spec-slices-0.6.4.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.5/spec-slices-0.6.5.zip
 specify extension info spec-slices
 ```
 
@@ -190,7 +197,7 @@ adapter features. Other harnesses can call the CLI with an explicit tokenizer
 and context budget. The local tokenizer may report a different count for a
 model used by another harness.
 
-The installation URL above pins the 0.6.4 release. Check the installed scripts
+The installation URL above pins the 0.6.5 release. Check the installed scripts
 and Pi adapter against their release or Git revision when troubleshooting.
 
 ### Task units and Pi
@@ -206,7 +213,7 @@ pi list
 The npm tarball bundles the Python modules needed by the extension.
 Provide Python 3.10+ and a supported local tokenizer for review. No npm
 login is needed for public installation. To pin this release, use
-`pi install npm:@claytonfraga/spec-slices@0.6.4` for the default release. Use one adapter at a time.
+`pi install npm:@claytonfraga/spec-slices@0.6.5` for the default release. Use one adapter at a time.
 Move any manually copied `spec-slices.ts` out of Pi's extensions directory
 before restarting Pi. Keep the Spec Kit ZIP if you use its commands and hooks.
 
@@ -215,7 +222,7 @@ dependencies in the environment used to launch Pi.
 
 ```sh
 python3 -m pip install 'markdown-it-py>=3,<5'
-pi install git:github.com/claytonfraga/spec-slices@v0.6.4
+pi install git:github.com/claytonfraga/spec-slices@v0.6.5
 ```
 
 For a manual adapter installation, start from the target repository root
@@ -247,6 +254,13 @@ keys into the project's `.specify/spec-slices.json`.
 | `harness` | Uses the Pi provider and model configured on this machine when session metadata is absent |
 | `limit` | Sets a per-page and per-task response ceiling in tokens. The available budget can reduce it further |
 | `task_pages` | Places boundaries around each open top-level task item in `tasks.md` during review |
+| `requirements.acceptance_automation` | `required` by default, `preferred` when justified manual observation is needed, or `not-required` when the project explicitly allows it |
+
+For example, merge this with existing options in `.specify/spec-slices.json`:
+
+```json
+{"requirements":{"acceptance_automation":"required"}}
+```
 
 Outside Pi this profile resolves the selected provider and model from
 Pi settings and models.json. Only a local HTTP llama-server is supported.
@@ -461,7 +475,7 @@ uses editable parts, restore the complete documents first as described
 below. From the target project root, run
 
 ```sh
-specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.4/spec-slices-0.6.4.zip
+specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.5/spec-slices-0.6.5.zip
 specify extension info spec-slices
 ```
 
@@ -469,7 +483,7 @@ specify extension info spec-slices
 
 Follow the [worked example](docs/pi-workflow.md#configure-checks-before-relying-on-automatic-verification)
 to connect two units to tests, inspect the plan, approve it and advance to
-parent review. These checks are available in the 0.6.4 release.
+parent review. These checks are available in the 0.6.5 release.
 
 | Field in `specs/<feature>/unit-checks.json` | Meaning |
 |---|---|
