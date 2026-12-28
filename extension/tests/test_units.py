@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from scripts import slices, harness
@@ -121,9 +122,9 @@ class TaskViews(unittest.TestCase):
         self.assertIn("npm --prefix acceptance run check", check)
         self.assertIn("--grep '@US7-C01(", check)
 
-    def test_active_pi_overrides_disk(self):
-        Path(".specify/spec-slices.json").write_text('{"harness":"pi"}')
-        with patch.dict(os.environ, SPEC_SLICES_PI=json.dumps(dict(model="fixture", url="http://127.0.0.1:8080/v1",
+    def test_active_client_metadata_overrides_disk(self):
+        Path(".specify/spec-slices.json").write_text('{"harness":"legacy-client"}')
+        with patch.dict(os.environ, SPEC_SLICES_CONTEXT=json.dumps(dict(model="fixture", url="http://127.0.0.1:8080/v1",
                                                                   window=7000, output=1000, used=50))):
             menu = json.loads(self.invoke("--review", "--keep-originals"))
             self.assertEqual((menu["window"], menu["available"]), (7000,3902))
@@ -138,20 +139,17 @@ class TaskViews(unittest.TestCase):
             with self.assertRaises(ValueError):
                 harness.local_url("http://192.168.1.20:8080")
 
-    def test_target_uses_provider_and_ignores_secrets(self):
-        Path("settings.json").write_text('{"defaultProvider":"local","defaultModel":"one"}')
-        Path("models.json").write_text(json.dumps({"providers":{"local":{
-            "baseUrl":"http://127.0.0.1:8080/v1","apiKey":"unused",
-            "models":[{"id":"two"},{"id":"one","contextWindow":16384,"maxTokens":4096}]}}}))
-        with patch.dict(os.environ, PI_CODING_AGENT_DIR=str(Path.cwd())):
-            profile = harness.configured()
-            self.assertEqual(profile["model"], "one")
-            self.assertEqual(profile["window"], 16384)
-            self.assertNotIn("unused", str(profile))
+    def test_legacy_host_setting_is_ignored_by_core(self):
+        Path(".specify/spec-slices.json").write_text('{"harness":"legacy-client"}')
+        with patch.dict(os.environ, {}, clear=True):
+            args = SimpleNamespace(review=True, task=None, limit=None, url=None, model=None,
+                                   window=None, reserve=None, used=None)
+            harness.apply(args)
+        self.assertEqual(args.origin, "server discovery")
 
     def test_limited_client_and_model_change(self):
         for model in ["first", "second"]:
-            with patch.dict(os.environ, SPEC_SLICES_PI=json.dumps(dict(model=model,
+            with patch.dict(os.environ, SPEC_SLICES_CONTEXT=json.dumps(dict(model=model,
                             url="http://127.0.0.1:8080/v1", window=65536,output=2048))):
                 with patch.object(slices, "endpoint", return_value=(model, 16384, len)) as endpoint:
                     menu = json.loads(self.invoke("--review", "--keep-originals"))

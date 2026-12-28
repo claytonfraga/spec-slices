@@ -15,7 +15,7 @@ on:
         description: npm distribution tag for an explicitly requested publication
         type: choice
         options: [experimental, latest]
-        default: experimental
+        default: latest
 
 permissions:
   contents: read
@@ -93,7 +93,7 @@ jobs:
           if gh release view "$TAG" --json id >/dev/null 2>&1; then
             gh release view "$TAG" --json assets
           else
-            gh release create "$TAG" --verify-tag --latest=false --title "Spec Slices ${TAG#v}" --generate-notes dist/*.zip dist/*.tgz
+            gh release create "$TAG" --verify-tag --latest --title "Spec Slices ${TAG#v}" --generate-notes dist/*.zip dist/*.tgz
           fi
 
   npm-publish:
@@ -118,5 +118,5 @@ jobs:
           path: dist
       - name: Publish to npm with OIDC
         env:
-          NPM_DIST_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.npm_dist_tag || 'experimental' }}
+          NPM_DIST_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.npm_dist_tag || 'latest' }}
         run: npm publish ./dist/*.tgz --access public --provenance --ignore-scripts --tag "$NPM_DIST_TAG"

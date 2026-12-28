@@ -49,5 +49,3 @@ verifiable. Use `requirements.acceptance_automation` (default `required`).
 Apply readiness and completion to the selected unit. Accept evidence rather
 than declarations, resolve ambiguity from governing sources, and continue
 independent work. Read only the active requirement, dependencies and evidence.
-In interactive Pi, use /slice-focus for one unit or /slice-flow for a sequence
-of guarded session handoffs when the user requests continued execution.

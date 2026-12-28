@@ -15,6 +15,8 @@ test("queue guidance preserves the project prompt and ignores unrelated prompts"
   const start = adapter().before_agent_start
   const request = { systemPrompt: "Project constraints", messageType: "user", prompt: "Use Spec Slices" }
   assert.match(start(request).systemPrompt, /^Project constraints[\s\S]+--task resume/)
+  assert.match(start(request).systemPrompt, /# Unit work-order policy[\s\S]+Definition of Done/)
+  assert.match(start(request).systemPrompt, /independent of\s+the model and harness/)
   assert.equal(start({ ...request, prompt: "Review my code" }), undefined)
   assert.equal(start({ messageType: "custom" }), undefined)
 })
@@ -65,7 +67,7 @@ function scheduler(t, options = {}) {
     getContextUsage: () => ({ tokens: 10 }),
     ui: { notify() {} },
   }
-  for (const name of ["SPEC_SLICES_PI", "SPEC_SLICES_URL"]) {
+  for (const name of ["SPEC_SLICES_CONTEXT", "SPEC_SLICES_URL"]) {
     const saved = process.env[name]
     delete process.env[name]
     t.after(() => {
@@ -116,6 +118,8 @@ test("explicit queue dispatch starts bounded workers and reports editable worktr
     assert.ok(args.includes("--no-mcp") && args.includes("--no-extensions"))
     assert.equal(args[args.indexOf("--model") + 1], model.id)
     assert.equal(args[args.indexOf("--provider") + 1], model.provider)
+    assert.match(args.at(-1), /# Unit work-order policy[\s\S]+PENDING_THRESHOLD/)
+    assert.match(args.at(-1), /does not need access to an external path/)
     assert.ok(s.report().includes(cwd))
   }
 })
@@ -172,10 +176,10 @@ const result = (text, isError = false) => ({
 
 // The real runtime tears down all old handlers before setup and withSession.
 function focus(t, queue, options = {}) {
-  const saved = process.env.SPEC_SLICES_PI
+  const saved = process.env.SPEC_SLICES_CONTEXT
   t.after(() => {
-    if (saved === undefined) delete process.env.SPEC_SLICES_PI
-    else process.env.SPEC_SLICES_PI = saved
+    if (saved === undefined) delete process.env.SPEC_SLICES_CONTEXT
+    else process.env.SPEC_SLICES_CONTEXT = saved
   })
   const calls = [], prompts = [], notifications = [], sessions = [], commands = []
   let pending
@@ -249,6 +253,8 @@ test("focus uses a bounded packet and projects only older successful text tools 
   assert.match(f.prompts[0], /--expect T003\.1 --checkpoint/)
   assert.match(f.prompts[0], /Keep migrations manual\./)
   assert.match(f.prompts[0], /Confirm compilation/)
+  assert.match(f.prompts[0], /# Unit work-order policy[\s\S]+PENDING_THRESHOLD/)
+  assert.doesNotMatch(f.prompts[0], /Apply the bundled requirements policy at \.specify/)
   const projected = hooks.context({ messages }).messages
   assert.match(projected[0].content[0].text, /sha256:[a-f0-9]{64}/)
   assert.equal(messages[0].content[0].text, raw)

@@ -1,8 +1,8 @@
 // Pi launches shell tools as children of this process. Never export headers or keys.
 import { createHash } from "node:crypto"
-import { existsSync, lstatSync, mkdtempSync, realpathSync } from "node:fs"
+import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent"
 
@@ -13,6 +13,13 @@ const personal = join(homedir(), ".pi/agent/spec-slices/scripts/slices.py")
 const project = ".specify/extensions/spec-slices/scripts/slices.py"
 // Package installs use their matching runtime. Standalone adapters use an installed copy.
 const script = existsSync(bundled) ? bundled : existsSync(personal) ? personal : project
+const guidanceCandidates = [
+  join(dirname(bundled), "../guidance/work-order.md"),
+  join(homedir(), ".pi/agent/spec-slices/guidance/work-order.md"),
+  ".specify/extensions/spec-slices/guidance/work-order.md",
+]
+const guidancePath = guidanceCandidates.find(existsSync)
+const guidanceText = guidancePath ? readFileSync(guidancePath, "utf8") : ""
 const python = "python3 '" + script.replaceAll("'", "'\\''") + "'"
 const resume = python + " --task resume"
 const readTools = ["read", "find", "grep", "ls"]
@@ -82,7 +89,7 @@ async function dispatch(pi: ExtensionAPI, ctx: ExtensionContext) {
   }
   const workers: Worker[] = []
   try {
-    if (!JSON.parse(process.env.SPEC_SLICES_PI || "{}").url) return serial
+    if (!JSON.parse(process.env.SPEC_SLICES_CONTEXT || "{}").url) return serial
     const git = (...args: string[]) => execute("git", args)
     const base = await git("rev-parse", "--verify", "HEAD")
     if (await git("rev-parse", "--show-prefix") || await git("status", "--porcelain")) {
@@ -114,7 +121,10 @@ async function dispatch(pi: ExtensionAPI, ctx: ExtensionContext) {
     const prompt = "Implement only " + worker.task + " of " + worker.story +
       " in the active Spec Kit feature. Read its source requirements first. " +
       "Use literal relative paths. Only write inside " + worker.paths.join(", ") +
-      ". Leave changes for parent review and tests. Report blockers and proposed checks."
+      ". Leave changes for parent review and tests. Report blockers and proposed checks.\n\n" +
+      "Apply this bundled, harness-neutral requirements policy to the active unit. " +
+      "The policy text is supplied here so the worker does not need access to an external path.\n\n" +
+      guidanceText
     await execute("env", ["SPEC_SLICES_WORKER=" + JSON.stringify(worker),
       "pi", "--print", "--offline", "--no-session", "--no-approve", "--no-extensions",
       "--no-mcp", "--no-skills", "--no-prompt-templates", "--extension", fileURLToPath(import.meta.url),
@@ -140,7 +150,7 @@ export default function (pi: ExtensionAPI) {
     return
   }
   function update(ctx: ExtensionContext, model = ctx.model) {
-    delete process.env.SPEC_SLICES_PI
+    delete process.env.SPEC_SLICES_CONTEXT
     if (!model) return
     let url = ""
     try {
@@ -150,7 +160,7 @@ export default function (pi: ExtensionAPI) {
         url = base.origin
       }
     } catch { /* Python will refuse an unsupported active provider. */ }
-    process.env.SPEC_SLICES_PI = JSON.stringify({
+    process.env.SPEC_SLICES_CONTEXT = JSON.stringify({
       model: model.id, provider: model.provider, url,
       window: model.contextWindow, output: model.maxTokens,
       used: ctx.getContextUsage()?.tokens ?? null,
@@ -197,7 +207,7 @@ export default function (pi: ExtensionAPI) {
         "Work on one unit at a time and record its check, evidence and next ID. " +
         "For BDD, reuse acceptance/steps and validate .feature files with npm --prefix acceptance run check. " +
         "To initialize a new suite on request use node " + JSON.stringify(join(script, "../../bdd/init.mjs")) + ". " +
-        "Honor explicit selectors, scope and project validation rules. Keep functional and nonfunctional requirements observable and linked to authoritative sources and evidence. Apply readiness and completion to the selected unit. Automate acceptance by default and honor requirements.acceptance_automation when configured. Resolve ambiguity from current project sources, escalate indispensable decisions only, and continue independent work. Preserve choice of valid tools and order. Run deterministic checks in software and semantic review in the model. Completion claims are not evidence. Read only the selected unit, linked criteria and applicable requirements guidance.",
+        "Honor explicit selectors, scope and project validation rules. Keep functional and nonfunctional requirements observable and linked to authoritative sources and evidence. Apply readiness and completion to the selected unit. Automate acceptance by default and honor requirements.acceptance_automation when configured. Resolve ambiguity from current project sources, escalate indispensable decisions only, and continue independent work. Preserve choice of valid tools and order. Run deterministic checks in software and semantic review in the model. Completion claims are not evidence. Read only the selected unit, linked criteria and applicable requirements guidance. The policy text is included below, so no host-specific file access is needed.\n\n" + guidanceText,
     }
   })
   // Track successful task inspections only within the current agent run.
@@ -238,7 +248,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("model_select", (event, ctx) => update(ctx, event.model))
   pi.on("tool_call", (event, ctx) => { if (event.toolName === "bash") update(ctx) })
   pi.on("user_bash", (_, ctx) => update(ctx))
-  pi.on("session_shutdown", () => { delete process.env.SPEC_SLICES_PI })
+  pi.on("session_shutdown", () => { delete process.env.SPEC_SLICES_CONTEXT })
 }
 
 type Handoff = { instructions: string, seen: string[], expected?: string }
@@ -350,7 +360,7 @@ function installFocus(pi: ExtensionAPI, update: (ctx: ExtensionContext) => void)
           "Stop on blockers or required approvals and report them.",
         flow ? "After successful checks and actual queue advancement only, end with a separate line: SLICE COMPLETE " + id :
           "Report checks, evidence, remaining work and blockers. Stop after this unit.",
-        "Apply the bundled requirements policy at .specify/extensions/spec-slices/guidance/requirements.md. Keep requirements observable and linked to sources and acceptance evidence. Use the project's requirements.acceptance_automation setting, default required. Check deterministic structure with software and semantic adequacy with the agent. Read only guidance relevant to this unit; do not treat claims as evidence.",
+        "Apply the bundled requirements policy included below. Keep requirements observable and linked to sources and acceptance evidence. Use the project's requirements.acceptance_automation setting, default required. Check deterministic structure with software and semantic adequacy with the agent. Read only guidance relevant to this unit; do not treat claims as evidence. The policy is bundled so this workflow does not depend on a host-specific file path.\n\n" + guidanceText,
         "Additional user instructions: " + (state.instructions || "None."),
         "Current queue data (JSON): " + JSON.stringify(data),
       ].join("\n")

@@ -32,11 +32,11 @@ class LocalOnly(HTTPRedirectHandler):
         raise ValueError("Redirects disabled")
 
 
-def endpoint(url, requested=None, *, pi_local=False):
+def endpoint(url, requested=None, *, allow_private_local=False):
     parsed = urlsplit(url)
     if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
-        if not pi_local or harness.local_url(url) != url:
-            raise ValueError("Use a loopback llama-server URL")
+        if not allow_private_local or harness.local_url(url) != url:
+            raise ValueError("Use a local llama-server URL")
     client = build_opener(ProxyHandler({}), LocalOnly())
 
     def call(route, body=None):
@@ -341,11 +341,11 @@ def execute():
             raise ValueError("No feature")
         try:
             harness.apply(args)
-            if args.origin == "llama-server":
+            if args.origin == "server discovery":
                 url, (model, window, _) = discover(args.url, args.model)
             else:
                 url = args.url
-                model, window, _ = endpoint(url, args.model, pi_local=True)
+                model, window, _ = endpoint(url, args.model, allow_private_local=True)
             slots, metrics, hardware = resources.collect(url)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             progress(f"Cannot verify local capacity ({type(exc).__name__}). Using serial execution.")
@@ -364,10 +364,10 @@ def execute():
         print(json.dumps(decision, ensure_ascii=False))
         return
     harness.apply(args)
-    pi_local = args.origin != "llama-server"
-    if pi_local:
+    allow_private_local = args.origin != "server discovery"
+    if allow_private_local:
         url = args.url
-        model, window, count = endpoint(url, args.model, pi_local=True)
+        model, window, count = endpoint(url, args.model, allow_private_local=True)
     else:
         url, (model, window, count) = discover(args.url, args.model)
     initial = (model, window)
@@ -375,7 +375,7 @@ def execute():
         window = min(window, args.window)
     progress(f"Model | {model} | Source {args.origin} | Server window {initial[1]:,} tokens")
     def validate():
-        new_model, new_window, _ = endpoint(url, model, pi_local=True) if pi_local else endpoint(url, model)
+        new_model, new_window, _ = endpoint(url, model, allow_private_local=True) if allow_private_local else endpoint(url, model)
         if (new_model, new_window) != initial:
             raise ValueError("Model or window changed")
     if lookup or args.review or args.task:
