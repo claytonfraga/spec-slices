@@ -2,9 +2,10 @@
 
 ## 0.8.0
 
-- Apply a bundled requirements policy by default across Spec Kit templates, Spec Slices task work orders and Pi queue guidance.
+- Apply the bundled requirements policy by default across Spec Kit hooks, Spec Slices work orders and the optional Pi adapter. Keep the policy and CLI independent of a specific harness.
 - Add project-level `requirements.acceptance_automation` modes and validate them when the installed CLI loads project settings.
 - Keep the policy available offline and require source-linked acceptance evidence, objective readiness/completion and focused context.
+- Pass active client metadata through the generic `SPEC_SLICES_CONTEXT` contract. Host settings and session inspection remain in adapters.
 
 ## 0.7.0
 

@@ -24,10 +24,10 @@ def current(store, task, steps):
 
 def context(args, api, folder, packet, checkpoint, store):
     harness.apply(args)
-    local = args.origin != "llama-server"
+    local = args.origin != "server discovery"
     if local:
         url = args.url
-        model, capacity, count = api.endpoint(url, args.model, pi_local=True)
+        model, capacity, count = api.endpoint(url, args.model, allow_private_local=True)
     else:
         url, (model, capacity, count) = api.discover(args.url, args.model)
     window = min(capacity, args.window if args.window is not None else capacity)
@@ -39,7 +39,7 @@ def context(args, api, folder, packet, checkpoint, store):
     # Never treat historical records as current verification.
     history = store.episodes(packet["task"])
     result = retrieval.build(str(folder), packet, count, limit, checkpoint, history)
-    if api.endpoint(url, model, pi_local=local)[:2] != (model, capacity):
+    if api.endpoint(url, model, allow_private_local=local)[:2] != (model, capacity):
         raise ValueError("Model or window changed")
     return result
 

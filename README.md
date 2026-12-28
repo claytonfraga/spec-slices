@@ -1,10 +1,14 @@
 # Spec Slices
 
-Spec Slices gives a coding agent one task at a time from a Spec Kit project.
-It keeps the original Markdown, identifies the next action and lets a project
-associate executable checks with that action.
+Spec Slices is a harness-neutral workflow and CLI for Spec Kit projects. It
+keeps the original Markdown, identifies the next action and lets a project
+associate executable checks with that action. Its core policy and commands do
+not require a particular model host. Lifecycle hooks are used when an
+integration provides them. Otherwise, the active command and CLI carry the
+workflow. Pi is one optional adapter, documented separately below.
 
-**Start here:** [Pi setup and full-queue prompt](docs/pi-workflow.md) ·
+**Start here:** [Harness-neutral core and Spec Kit installation](#harness-neutral-core) ·
+[Pi setup and full-queue prompt](docs/pi-workflow.md) ·
 [Prompt em português](docs/pi-workflow.md#portuguese-prompt-for-pi) ·
 [Verify a unit](docs/pi-workflow.md#verify-record-and-advance) ·
 [Resume after a stop](docs/pi-workflow.md#resume-after-a-stop) ·
@@ -12,35 +16,57 @@ associate executable checks with that action.
 
 | Choose a release | What you get |
 |---|---|
-| [0.6.4 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.4) | Includes hybrid context budgets, unit verification and the Pi workflow guide. Use this for the walkthrough below. |
-| [0.8.0 · npm experimental](https://github.com/claytonfraga/spec-slices/releases/tag/v0.8.0) | Adds the default requirements policy to Spec Kit, Spec Slices and Pi guidance, including source-linked criteria, objective readiness and evidence-based completion. It retains the focused context and checkpoint features from 0.7.0 and remains separate from the 0.6.4 verification runner. |
+| [0.6.5 · stable 0.6 line](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.5) | Evolves 0.6.4 with the default requirements policy. Keeps hybrid context budgets, unit verification and its versioned Pi workflow guide. |
+| [0.8.0 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.8.0) | Adds the default requirements policy to Spec Kit, the harness-neutral CLI and the optional Pi adapter, including source-linked criteria, objective readiness and evidence-based completion. It retains the focused context and checkpoint features from 0.7.0. |
 
-## Quick start with Pi
+## Harness-neutral core
+
+The requirements policy is versioned and bundled in the Spec Kit extension
+and npm package so it works offline. The CLI provides the same task and
+verification data to any caller that can run Python. A host may invoke it
+through lifecycle hooks, commands or its own adapter. The policy does not
+require Pi APIs, Pi settings, a Pi model or a Pi session. Host-specific
+features, where available, remain in their adapter and are not prerequisites
+for requirement authoring or evidence checks.
+
+For Spec Kit, install the versioned extension ZIP using the instructions in
+[Install with Spec Kit](#install-with-spec-kit). For an interactive Pi
+workflow, install the npm package and use its optional adapter as described
+below. Other harnesses can call the CLI directly or connect its commands to
+their native lifecycle.
+
+An adapter may pass active client metadata through the generic
+`SPEC_SLICES_CONTEXT` contract. Its JSON fields are `model`, `url`, `window`
+and `output`, with optional `reserve` and `used`. This contract carries no
+credentials. The core validates the metadata and combines it with local
+inference-server limits. A host that cannot provide metadata can use the CLI's
+explicit context flags. No host name or model vendor is required by the core.
+
+## Quick start with Pi adapter
 
 From a project with a task list, a configured model and a running local
-tokenizer, install the default release once and start Pi.
+tokenizer, install the current release once and start Pi.
 
 ```sh
-pi install npm:@claytonfraga/spec-slices@0.6.4
+pi install npm:@claytonfraga/spec-slices@0.8.0
 pi list
 pi
 ```
 
 Paste this into Pi as an ordinary message to request continuous, sequential
-work. The [full walkthrough](docs/pi-workflow.md) covers the first run,
-approval of executable checks, interruption and recovery.
+work. The [0.6.5 Pi walkthrough](docs/pi-workflow.md) documents the stable
+0.6 command set. The 0.8.0 command set is described in this README.
 
-The requirements policy in this integration applies automatically to
-Spec Kit and Spec Slices work when installed from a release containing it.
-Both releases listed above predate this integration. The policy is
+Spec Slices 0.6.5 and 0.8.0 apply the bundled requirements policy
+automatically in Spec Kit and Pi. The policy is
 `.specify/extensions/spec-slices/guidance/requirements.md`. It defines
 source-linked criteria, objective readiness and completion, evidence-based
 closure, selective context and freedom to choose implementation means.
 Deterministic structure is checked by tools when available; semantic adequacy
-remains an agent judgment. The installed copy works offline.
+remains an agent judgment. Both installed copies work offline.
 
 ```text
-Use Spec Slices 0.6.4 to inspect the current project and the first open
+Use Spec Slices 0.8.0 to inspect the current project and the first open
 unit now. Prepare missing verification plans using the acceptance criteria.
 Follow the constitution, specification and plan. Implement one unit at a
 time, run its checks, resolve failures and record evidence. Complete each
@@ -55,7 +81,7 @@ The scheduler command `/slice-run` requests a single increment.
 
 ## Which command should I use?
 
-The following table describes 0.6.4. The `/speckit.*` commands require the
+The following table describes 0.6.5. The `/speckit.*` commands require the
 project's Spec Kit integration. The Pi adapter supplies `/slice-verify`
 and `/slice-run`.
 
@@ -71,17 +97,17 @@ and `/slice-run`.
 | Prepare for a tool that parses whole Markdown files | `/speckit.spec-slices.restore` | Reassembles the managed documents offline, preserving edits |
 
 These commands describe the requests made by the Pi prompts. Plain CLI task selectors read the queue.
-In 0.6.4, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
+In 0.6.5, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
 on the selected unit. To inspect a task without asking an agent to implement
 it, use the terminal commands in the [example](#before-and-after-one-task).
 
 ## Focused work and persistent checkpoints
 
-**Experimental 0.8.0.** This section describes the code on `main`.
+**0.8.0.** This section describes the current release line.
 Use `pi install npm:@claytonfraga/spec-slices@0.8.0` and the
 [matching Spec Kit ZIP](https://github.com/claytonfraga/spec-slices/releases/download/v0.8.0/spec-slices-0.8.0.zip)
-for this workflow. Use one adapter at a time. For structured verification,
-follow the [0.6.3 guide](docs/pi-workflow.md).
+for this workflow. Use one adapter at a time. For stable structured
+verification, follow the [0.6.5 guide](docs/pi-workflow.md).
 
 A task is a Markdown checkbox. A unit is one check inside that task. A checkpoint
 records what was checked and which files supported that decision. Closing a
@@ -205,7 +231,7 @@ contract and an exception in the plan. Reading every document leaves less
 room for the conversation, the code and the next test result. Reading only
 the task risks losing the exception.
 
-Spec Slices is an experimental extension for GitHub Spec Kit. It gives
+Spec Slices is an extension for GitHub Spec Kit. It gives
 the model a way to follow evidence across documents while keeping each
 request small enough to inspect. The goal is to preserve correct decisions
 as the available context shrinks. Lower token use alone cannot establish
@@ -301,7 +327,7 @@ the target Spec Kit project, run the installation command and confirm the
 source when prompted.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.4/spec-slices-0.6.4.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.8.0/spec-slices-0.8.0.zip
 specify extension info spec-slices
 ```
 
@@ -322,8 +348,8 @@ adapter features. Other harnesses can call the CLI with an explicit tokenizer
 and context budget. The local tokenizer may report a different count for a
 model used by another harness.
 
-The installation URL above pins the 0.6.4 release. Check the installed scripts
-and Pi adapter against their release or Git revision when troubleshooting.
+The installation URL above pins the 0.8.0 release. Check the installed scripts
+and adapter against their release or Git revision when troubleshooting.
 
 ### Task units and Pi
 
@@ -338,7 +364,7 @@ pi list
 The npm tarball bundles the Python modules needed by the extension.
 Provide Python 3.10+ and a supported local tokenizer for review. No npm
 login is needed for public installation. To pin this release, use
-`pi install npm:@claytonfraga/spec-slices@0.6.4` for the default release. Use one adapter at a time.
+`pi install npm:@claytonfraga/spec-slices@0.8.0` for the current release. Use one adapter at a time.
 Move any manually copied `spec-slices.ts` out of Pi's extensions directory
 before restarting Pi. Keep the Spec Kit ZIP if you use its commands and hooks.
 
@@ -347,7 +373,7 @@ dependencies in the environment used to launch Pi.
 
 ```sh
 python3 -m pip install 'markdown-it-py>=3,<5'
-pi install git:github.com/claytonfraga/spec-slices@v0.6.4
+pi install git:github.com/claytonfraga/spec-slices@v0.8.0
 ```
 
 For a manual adapter installation, start from the target repository root
@@ -365,18 +391,18 @@ installation above. A standalone adapter uses that runtime when available
 and otherwise uses the project-installed extension. A Pi package install
 uses the runtime from that same package. Reload Pi after updates.
 
-The adapter supplies model metadata to shell tools when a session starts
-and when the selected model changes. It does not export credentials.
-To enable task pages and use Pi settings outside a session, merge these
-keys into the project's `.specify/spec-slices.json`.
+The Pi adapter supplies model metadata to shell tools when a session starts
+and when the selected model changes. It does not export credentials. The core
+CLI accepts host-neutral context metadata from an adapter and does not inspect
+Pi settings or transcripts. To enable task pages, merge this setting into the
+project's `.specify/spec-slices.json`.
 
 ```json
-{"harness":"pi","task_pages":true}
+{"task_pages":true}
 ```
 
 | Setting | Effect |
 |---|---|
-| `harness` | Uses the Pi provider and model configured on this machine when session metadata is absent |
 | `limit` | Sets a per-page and per-task response ceiling in tokens. The available budget can reduce it further |
 | `task_pages` | Places boundaries around each open top-level task item in `tasks.md` during review |
 
@@ -398,14 +424,13 @@ procedure and evidence for criteria without a reliable automated oracle. Use
 `not-required` only with a project-grounded reason. This setting does not
 weaken requirement traceability or evidence-based completion.
 
-Outside Pi this profile resolves the selected provider and model from
-Pi settings and models.json. Only a local HTTP llama-server is supported.
-The Pi adapter also accepts a private IPv4 address assigned to a local
-Linux interface, checked through iproute2. Explicit --url or SPEC_SLICES_URL
-selects the original loopback workflow. Model identity is checked before
-tokenization. The smaller of client and server context applies. With Pi,
-the default reserve includes the output allowance plus 2,048 tokens.
-Pass --used for a known conversation size when the harness lacks it.
+The core CLI can use an explicit local inference endpoint. When an adapter
+provides client context, the CLI combines the client's model and context
+limits with server metadata. The smaller client and server limits apply.
+Only a local HTTP llama-server is supported for tokenizer and server-context
+queries. Other hosts can provide compatible metadata through their adapters,
+or pass `--url`, `--model`, `--window`, `--reserve` and `--used` directly.
+Pass `--used` when the host does not expose current context usage.
 
 ### Context budget
 
@@ -420,7 +445,6 @@ a stored limit. Where supported, `--limit N` selects fixed mode for one call.
 
 ```json
 {
-  "harness": "pi",
   "task_pages": true,
   "budget": {
     "mode": "percent",
@@ -438,8 +462,9 @@ a stored limit. Where supported, `--limit N` selects fixed mode for one call.
 With neither a limit nor a mode, percentage mode uses the defaults above.
 Both ratios must be positive and sum to less than one. Bounds are positive
 integers with minimum at most maximum. See the [configuration schema](https://github.com/claytonfraga/spec-slices/blob/release/0.6/extension/spec-slices.schema.json).
-Fixed mode defaults to 1,800 tokens and reserves the Pi floor or, without
-Pi, one third of the effective window.
+Fixed mode defaults to 1,800 tokens and reserves the configured client output
+allowance plus safety margin when client metadata is available. Without client
+metadata, it reserves one third of the effective window.
 
 The CLI checks the selected model via `/v1/models`. In llama-server,
 `/props.default_generation_settings.n_ctx` already describes one slot.
@@ -447,21 +472,21 @@ Dividing again by `total_slots` would undercount capacity. The smaller
 of the slot and client limits determines the effective window. Neither
 training length nor free memory sets this value.
 
-| Effective tokens | Default slice | Slice at 10% | Default reserve before Pi floor |
+| Effective tokens | Default slice | Slice at 10% | Default reserve before client floor |
 |---:|---:|---:|---:|
 | 4,096 | 600 | 600 | 1,024 |
 | 16,384 | 600 | 1,638 | 2,457 |
 | 32,768 | 983 | 2,400 | 4,096 |
 | 131,072 | 2,400 | 2,400 | 4,096 |
 
-Each fraction is rounded down and bounded. The Pi floor is the larger of
-the reported compaction reserve and maximum output plus the safety margin.
+Each fraction is rounded down and bounded. The client floor is the larger of
+the reported reserve and maximum output plus the safety margin.
 It can exceed the percentage ceiling, even with an explicit `--reserve`.
 For example, 32,768 output tokens require at least 34,816 reserved tokens
 with the default margin. A slice shrinks to fit after usage, reserve and
 a one-token gap. Percentage mode fails below its minimum. Fixed mode can
 shrink to one token. Unknown usage appears as null, so the result is only
-an upper bound until Pi reports usage or you supply `--used`.
+an upper bound until the adapter reports usage or you supply `--used`.
 
 Budget diagnostics go to stderr unless quiet. Use `--budget` for JSON in
 either mode. Percentage reviews and tasks include budget metadata. Raw
@@ -611,7 +636,7 @@ uses editable parts, restore the complete documents first as described
 below. From the target project root, run
 
 ```sh
-specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.4/spec-slices-0.6.4.zip
+specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.8.0/spec-slices-0.8.0.zip
 specify extension info spec-slices
 ```
 
@@ -619,7 +644,7 @@ specify extension info spec-slices
 
 Follow the [worked example](docs/pi-workflow.md#configure-checks-before-relying-on-automatic-verification)
 to connect two units to tests, inspect the plan, approve it and advance to
-parent review. These checks are available in the 0.6.4 release.
+parent review. These checks are available in the 0.8.0 release.
 
 | Field in `specs/<feature>/unit-checks.json` | Meaning |
 |---|---|
@@ -973,9 +998,9 @@ and fixture setup there. Never edit generated test files.
 
 This section describes the workflow on `main`. For 0.6 releases see the
 [release branch instructions](https://github.com/claytonfraga/spec-slices/blob/release/0.6/README.md#releasing-for-spec-kit-and-pi).
-The release workflow publishes pushed tags to npm as `experimental` by
-default. For an explicit workflow dispatch, select `publish_npm=true` and choose
-`npm_dist_tag=experimental` or `npm_dist_tag=latest` deliberately.
+The release workflow publishes pushed tags to npm as `latest` by default. For
+an explicit workflow dispatch, select `publish_npm=true` and choose
+`npm_dist_tag=latest` or `npm_dist_tag=experimental` deliberately.
 
 Open a release PR with matching versions in `extension/extension.yml`,
 `package.json` and `CITATION.cff`, plus a changelog entry. After it passes
@@ -986,9 +1011,8 @@ attaches them to the GitHub release. The tagged Git source is installable by Pi.
 The [release workflow](.github/workflows/release.yml) tests the bundled
 starter in Chromium and Firefox and checks that an undefined step fails
 generation. On a release tag, `NPM_PUBLISH_ENABLED=true` enables public
-npm publication with provenance. Main-branch tags publish under the
-`experimental` dist-tag; workflow dispatch exposes an explicit dist-tag
-choice. The trusted publisher for
+npm publication with provenance. Workflow dispatch exposes an explicit
+dist-tag choice. The trusted publisher for
 `@claytonfraga/spec-slices` authorizes `claytonfraga/spec-slices` and
 `release.yml` through short-lived GitHub OIDC credentials.
 

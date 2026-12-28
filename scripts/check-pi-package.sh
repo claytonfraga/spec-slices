@@ -7,6 +7,7 @@ tar -xzf "$archive" -C "$build"
 cd "$build/package"
 test -s docs/pi-workflow.md
 test -s extension/guidance/requirements.md
+test -s extension/guidance/work-order.md
 python3 -B -S extension/scripts/slices.py --help >/dev/null
 printf 'Tests run: 3, Failures: 0, Errors: 0, Skipped: 0' | python3 -B -S extension/scripts/slices.py --compact | grep -q 'Tests run: 3'
 mkdir -p specs/smoke
@@ -35,4 +36,5 @@ const response = hooks.get("before_agent_start")({
   systemPrompt: ""
 });
 assert(response.systemPrompt.includes(resolve("extension/scripts/slices.py")));
+assert(response.systemPrompt.includes("# Unit work-order policy"));
 JS
