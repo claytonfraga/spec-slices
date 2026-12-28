@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
 - Apply a bundled requirements policy by default across Spec Kit templates, Spec Slices task work orders and Pi queue guidance.
 - Add project-level `requirements.acceptance_automation` modes and validate them when the installed CLI loads project settings.

@@ -13,7 +13,7 @@ associate executable checks with that action.
 | Choose a release | What you get |
 |---|---|
 | [0.6.4 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.4) | Includes hybrid context budgets, unit verification and the Pi workflow guide. Use this for the walkthrough below. |
-| [0.7.0 · npm experimental](https://github.com/claytonfraga/spec-slices/releases/tag/v0.7.0) | A separate line with focused context, persistent checkpoints and session handoffs. See [experimental commands](https://github.com/claytonfraga/spec-slices/blob/v0.7.0/README.md#focused-work-and-persistent-checkpoints). It lacks the 0.6.4 verification runner. |
+| [0.8.0 · npm experimental](https://github.com/claytonfraga/spec-slices/releases/tag/v0.8.0) | Adds the default requirements policy to Spec Kit, Spec Slices and Pi guidance, including source-linked criteria, objective readiness and evidence-based completion. It retains the focused context and checkpoint features from 0.7.0 and remains separate from the 0.6.4 verification runner. |
 
 ## Quick start with Pi
 
@@ -77,9 +77,9 @@ it, use the terminal commands in the [example](#before-and-after-one-task).
 
 ## Focused work and persistent checkpoints
 
-**Experimental 0.7.0 only.** This section describes the code on `main`.
-Use `pi install npm:@claytonfraga/spec-slices@0.7.0` and the
-[matching Spec Kit ZIP](https://github.com/claytonfraga/spec-slices/releases/download/v0.7.0/spec-slices-0.7.0.zip)
+**Experimental 0.8.0.** This section describes the code on `main`.
+Use `pi install npm:@claytonfraga/spec-slices@0.8.0` and the
+[matching Spec Kit ZIP](https://github.com/claytonfraga/spec-slices/releases/download/v0.8.0/spec-slices-0.8.0.zip)
 for this workflow. Use one adapter at a time. For structured verification,
 follow the [0.6.3 guide](docs/pi-workflow.md).
 
@@ -973,8 +973,9 @@ and fixture setup there. Never edit generated test files.
 
 This section describes the workflow on `main`. For 0.6 releases see the
 [release branch instructions](https://github.com/claytonfraga/spec-slices/blob/release/0.6/README.md#releasing-for-spec-kit-and-pi).
-Check the intended npm distribution tag before publishing. An unqualified
-publish on this branch can move `latest` away from the default release.
+The release workflow publishes pushed tags to npm as `experimental` by
+default. For an explicit workflow dispatch, select `publish_npm=true` and choose
+`npm_dist_tag=experimental` or `npm_dist_tag=latest` deliberately.
 
 Open a release PR with matching versions in `extension/extension.yml`,
 `package.json` and `CITATION.cff`, plus a changelog entry. After it passes
@@ -985,7 +986,9 @@ attaches them to the GitHub release. The tagged Git source is installable by Pi.
 The [release workflow](.github/workflows/release.yml) tests the bundled
 starter in Chromium and Firefox and checks that an undefined step fails
 generation. On a release tag, `NPM_PUBLISH_ENABLED=true` enables public
-npm publication with provenance. The trusted publisher for
+npm publication with provenance. Main-branch tags publish under the
+`experimental` dist-tag; workflow dispatch exposes an explicit dist-tag
+choice. The trusted publisher for
 `@claytonfraga/spec-slices` authorizes `claytonfraga/spec-slices` and
 `release.yml` through short-lived GitHub OIDC credentials.
 
