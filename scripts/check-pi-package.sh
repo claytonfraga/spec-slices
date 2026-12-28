@@ -6,6 +6,7 @@ trap 'rm -rf "$build"' EXIT
 tar -xzf "$archive" -C "$build"
 cd "$build/package"
 test -s docs/pi-workflow.md
+test -s extension/spec-slices.schema.json
 python3 -B -S extension/scripts/slices.py --help >/dev/null
 node --input-type=module <<'JS'
 import assert from "node:assert/strict";
@@ -26,6 +27,7 @@ adapter.default({
   on: (name, fn) => hooks.set(name, fn)
 });
 assert(commands.has("slice-run"));
+assert(commands.has("slice-budget"));
 assert(commands.has("slice-verify"));
 const response = hooks.get("before_agent_start")({
   messageType: "user",

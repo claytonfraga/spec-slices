@@ -20,10 +20,10 @@ from markdown_it import MarkdownIt
 
 if __package__:
     from .console import Console
-    from . import layout, harness, units
+    from . import layout, harness, units, budget
 else:
     from console import Console
-    import layout, harness, units
+    import layout, harness, units, budget
 
 
 class LocalOnly(HTTPRedirectHandler):
@@ -48,7 +48,11 @@ def endpoint(url, requested=None, *, pi_local=False):
     if len(models) != 1 or requested and models != [requested]:
         raise ValueError("Ambiguous server or different model")
     props = call("/props")
-    window = int(props["default_generation_settings"]["n_ctx"])
+    # llama-server exposes slot_n_ctx here, even with multiple slots.
+    window = props["default_generation_settings"]["n_ctx"]
+    slots = props.get("total_slots", 1)
+    if type(window) is not int or window < 1 or type(slots) is not int or slots < 1:
+        raise ValueError("Invalid server slot context")
 
     def count(raw):
         tokens = call("/tokenize", {"content": raw.decode(), "add_special": False})["tokens"]
@@ -110,14 +114,14 @@ def sources():
                 yield path
 
 
-def generate(model, window, count, used=None, reserve=None, query=None, validate=None, inputs=sources, ceiling=None, progress=None, task_pages=False):
+def generate(model, window, count, used=None, reserve=None, query=None, validate=None, inputs=sources, ceiling=None, progress=None, task_pages=False, percent=False):
     if window <= 0 or used is not None and used < 0:
         raise ValueError("Invalid window or usage")
     reserve = reserve if reserve is not None else window // 3
     if not 0 <= reserve < window:
         raise ValueError("Invalid reserve")
     budget = None if used is None else max(0, window - used - reserve)
-    cap = max(1, (window - reserve) // 16)
+    cap = ceiling if percent and ceiling else max(1, (window - reserve) // 16)
     if budget and budget >= 128:
         cap = min(cap, budget)
     if ceiling is not None:
@@ -261,6 +265,8 @@ def execute():
     parser.add_argument("--read", type=int, metavar="MAX_TOKENS",
                         help="emit matching slices within the given limit")
     actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--budget", action="store_true", help="show the resolved per-slot token budget")
+    parser.add_argument("--explain", action="store_true", help="explain --budget")
     actions.add_argument("--schedule", action="store_true",
                          help="plan a bounded batch of independent stories without launching workers")
     parser.add_argument("--agent-workers", type=int, help="available isolated workers in the calling agent")
@@ -289,6 +295,10 @@ def execute():
     parser.add_argument("--review-id",
                         help="use the ID returned by --review")
     args = parser.parse_args()
+    if args.explain and not args.budget:
+        parser.error("--explain requires --budget")
+    if args.budget and args.find is not None:
+        parser.error("--budget cannot search sources")
     if args.agent_workers is not None and (not args.schedule or args.agent_workers < 1):
         parser.error("--agent-workers requires --schedule and a positive capacity")
     if args.schedule and (args.find is not None or args.limit is not None):
@@ -316,7 +326,7 @@ def execute():
         parser.error("--feature and --focus require --review")
     if (lookup or args.review or args.task) and args.find is not None:
         parser.error("Use --map for reviews")
-    if args.limit is not None and not (lookup or args.review or args.task):
+    if args.limit is not None and not (lookup or args.review or args.task or args.budget):
         parser.error("--limit requires a review or task")
     if args.read is not None and not args.find:
         parser.error("--read requires --find")
@@ -340,8 +350,8 @@ def execute():
         folder = review.scope(args.feature)
         if folder is None:
             raise ValueError("No feature")
+        harness.apply(args)
         try:
-            harness.apply(args)
             if args.origin == "llama-server":
                 url, (model, window, _) = discover(args.url, args.model)
             else:
@@ -351,9 +361,14 @@ def execute():
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             progress(f"Cannot verify local capacity ({type(exc).__name__}). Using serial execution.")
             model, window, slots, metrics, hardware = "", 0, [], {}, {}
-        if args.window is not None:
-            window = min(window, args.window)
-        decision = schedule.plan(folder, window, args.used, args.reserve, slots, metrics, hardware, model)
+        resolved = budget.report(args, window, progress) if window else None
+        if resolved:
+            window = resolved["effective_ctx"]
+        decision = schedule.plan(folder, window, args.used,
+                                 resolved["reserve_budget"] if resolved else None,
+                                 slots, metrics, hardware, model,
+                                 slice_budget=resolved["slice_budget"] if resolved else 0)
+        decision["budget"] = resolved
         workers = args.agent_workers or 1
         if decision["workers"] > workers:
             decision["assignments"] = decision["assignments"][:workers]
@@ -384,10 +399,28 @@ def execute():
             from . import review
         else:
             import review
-        if args.task:
-            return units.emit(args, sys.modules[__name__], review, count, initial[1], validate)
-        return review.run(args, initial, count, validate, sys.modules[__name__], progress)
-    result = generate(model, window, count, args.used, args.reserve, args.find, validate, progress=progress)
+        if not args.task:
+            return review.run(args, initial, count, validate, sys.modules[__name__], progress)
+    resolved = budget.report(args, initial[1], progress)
+    limit = resolved["slice_budget"]
+    reserve = resolved["reserve_budget"]
+    if args.budget:
+        if args.explain:
+            resolved["explanation"] = dict(policy=args.policy, explicit_reserve=args.reserve,
+                usage_known=args.used is not None, strict_gap_tokens=1,
+                slot_source="/props.default_generation_settings.n_ctx")
+        print(json.dumps(resolved))
+        return
+    if args.task:
+        return units.emit(args, sys.modules[__name__], review, count, resolved, validate)
+    ceiling = limit
+    if args.read is not None:
+        overhead = max((count(f"--- {p} [{n}:{n}] ---\n".encode())
+                        for p in sources() for n in [len(layout.read(p))]), default=0)
+        ceiling = max(1, min(limit, args.read) - overhead)
+    result = generate(model, window, count, args.used, reserve, args.find, validate,
+                      progress=progress, ceiling=ceiling, percent=resolved["mode"] == "percent")
+    result["budget"] = resolved
     if args.read is None:
         print(json.dumps(result))
         if args.find:
@@ -398,7 +431,7 @@ def execute():
     else:
         if result["available"] is None:
             progress("Conversation usage unknown. Check available space before reading.")
-        text = select(result, count, min(args.read, window - (args.reserve if args.reserve is not None else window // 3)), validate)
+        text = select(result, count, min(args.read, limit), validate)
         sys.stdout.write(text)
         progress.done(f"Matching slices emitted: {len(result['matches'])}")
 

@@ -12,8 +12,8 @@ associate executable checks with that action.
 
 | Choose a release | What you get |
 |---|---|
-| [0.6.3 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.3) | Includes the 0.6.2 verification runner and the Pi workflow guide. Use this for the walkthrough below. |
-| [0.7.0 · npm experimental](https://github.com/claytonfraga/spec-slices/releases/tag/v0.7.0) | A separate line with focused context, persistent checkpoints and session handoffs. See [experimental commands](https://github.com/claytonfraga/spec-slices/blob/v0.7.0/README.md#focused-work-and-persistent-checkpoints). It lacks the 0.6.3 verification runner. |
+| [0.6.4 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.4) | Includes hybrid context budgets, unit verification and the Pi workflow guide. Use this for the walkthrough below. |
+| [0.7.0 · npm experimental](https://github.com/claytonfraga/spec-slices/releases/tag/v0.7.0) | A separate line with focused context, persistent checkpoints and session handoffs. See [experimental commands](https://github.com/claytonfraga/spec-slices/blob/v0.7.0/README.md#focused-work-and-persistent-checkpoints). It lacks the 0.6.4 verification runner. |
 
 ## Quick start with Pi
 
@@ -21,7 +21,7 @@ From a project with a task list, a configured model and a running local
 tokenizer, install the default release once and start Pi.
 
 ```sh
-pi install npm:@claytonfraga/spec-slices@0.6.3
+pi install npm:@claytonfraga/spec-slices@0.6.4
 pi list
 pi
 ```
@@ -31,7 +31,7 @@ work. The [full walkthrough](docs/pi-workflow.md) covers the first run,
 approval of executable checks, interruption and recovery.
 
 ```text
-Use Spec Slices 0.6.3 to inspect the current project and the first open
+Use Spec Slices 0.6.4 to inspect the current project and the first open
 unit now. Prepare missing verification plans using the acceptance criteria.
 Follow the constitution, specification and plan. Implement one unit at a
 time, run its checks, resolve failures and record evidence. Complete each
@@ -46,7 +46,7 @@ The scheduler command `/slice-run` requests a single increment.
 
 ## Which command should I use?
 
-The following table describes 0.6.3. The `/speckit.*` commands require the
+The following table describes 0.6.4. The `/speckit.*` commands require the
 project's Spec Kit integration. The Pi adapter supplies `/slice-verify`
 and `/slice-run`.
 
@@ -62,7 +62,7 @@ and `/slice-run`.
 | Prepare for a tool that parses whole Markdown files | `/speckit.spec-slices.restore` | Reassembles the managed documents offline, preserving edits |
 
 These commands describe the requests made by the Pi prompts. Plain CLI task selectors read the queue.
-In 0.6.3, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
+In 0.6.4, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
 on the selected unit. To inspect a task without asking an agent to implement
 it, use the terminal commands in the [example](#before-and-after-one-task).
 
@@ -169,7 +169,7 @@ the target Spec Kit project, run the installation command and confirm the
 source when prompted.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.3/spec-slices-0.6.3.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.4/spec-slices-0.6.4.zip
 specify extension info spec-slices
 ```
 
@@ -190,7 +190,7 @@ adapter features. Other harnesses can call the CLI with an explicit tokenizer
 and context budget. The local tokenizer may report a different count for a
 model used by another harness.
 
-The installation URL above pins the 0.6.3 release. Check the installed scripts
+The installation URL above pins the 0.6.4 release. Check the installed scripts
 and Pi adapter against their release or Git revision when troubleshooting.
 
 ### Task units and Pi
@@ -206,7 +206,7 @@ pi list
 The npm tarball bundles the Python modules needed by the extension.
 Provide Python 3.10+ and a supported local tokenizer for review. No npm
 login is needed for public installation. To pin this release, use
-`pi install npm:@claytonfraga/spec-slices@0.6.3` for the default release. Use one adapter at a time.
+`pi install npm:@claytonfraga/spec-slices@0.6.4` for the default release. Use one adapter at a time.
 Move any manually copied `spec-slices.ts` out of Pi's extensions directory
 before restarting Pi. Keep the Spec Kit ZIP if you use its commands and hooks.
 
@@ -215,7 +215,7 @@ dependencies in the environment used to launch Pi.
 
 ```sh
 python3 -m pip install 'markdown-it-py>=3,<5'
-pi install git:github.com/claytonfraga/spec-slices@v0.6.3
+pi install git:github.com/claytonfraga/spec-slices@v0.6.4
 ```
 
 For a manual adapter installation, start from the target repository root
@@ -239,7 +239,7 @@ To enable task pages and use Pi settings outside a session, merge these
 keys into the project's `.specify/spec-slices.json`.
 
 ```json
-{"harness":"pi","limit":1800,"task_pages":true}
+{"harness":"pi","task_pages":true}
 ```
 
 | Setting | Effect |
@@ -256,6 +256,68 @@ selects the original loopback workflow. Model identity is checked before
 tokenization. The smaller of client and server context applies. With Pi,
 the default reserve includes the output allowance plus 2,048 tokens.
 Pass --used for a known conversation size when the harness lacks it.
+
+### Context budget
+
+Run `/slice-budget` in a trusted Pi project, or `/slice-budget explain` for
+the policy and limiting factor. Outside Pi, use
+`python3 "$SLICES" --budget --explain --used 12000`. These commands inspect
+metadata without starting generation or modifying project documents.
+
+Existing projects with `limit` keep fixed mode. To opt in, merge the following
+keys into `.specify/spec-slices.json`. An explicit mode takes precedence over
+a stored limit. Where supported, `--limit N` selects fixed mode for one call.
+
+```json
+{
+  "harness": "pi",
+  "task_pages": true,
+  "budget": {
+    "mode": "percent",
+    "slice_ratio": 0.03,
+    "min_slice_tokens": 600,
+    "max_slice_tokens": 2400,
+    "reserve_ratio": 0.15,
+    "min_reserve_tokens": 1024,
+    "max_reserve_tokens": 4096,
+    "safety_margin_tokens": 2048
+  }
+}
+```
+
+With neither a limit nor a mode, percentage mode uses the defaults above.
+Both ratios must be positive and sum to less than one. Bounds are positive
+integers with minimum at most maximum. See the [configuration schema](https://github.com/claytonfraga/spec-slices/blob/release/0.6/extension/spec-slices.schema.json).
+Fixed mode defaults to 1,800 tokens and reserves the Pi floor or, without
+Pi, one third of the effective window.
+
+The CLI checks the selected model via `/v1/models`. In llama-server,
+`/props.default_generation_settings.n_ctx` already describes one slot.
+Dividing again by `total_slots` would undercount capacity. The smaller
+of the slot and client limits determines the effective window. Neither
+training length nor free memory sets this value.
+
+| Effective tokens | Default slice | Slice at 10% | Default reserve before Pi floor |
+|---:|---:|---:|---:|
+| 4,096 | 600 | 600 | 1,024 |
+| 16,384 | 600 | 1,638 | 2,457 |
+| 32,768 | 983 | 2,400 | 4,096 |
+| 131,072 | 2,400 | 2,400 | 4,096 |
+
+Each fraction is rounded down and bounded. The Pi floor is the larger of
+the reported compaction reserve and maximum output plus the safety margin.
+It can exceed the percentage ceiling, even with an explicit `--reserve`.
+For example, 32,768 output tokens require at least 34,816 reserved tokens
+with the default margin. A slice shrinks to fit after usage, reserve and
+a one-token gap. Percentage mode fails below its minimum. Fixed mode can
+shrink to one token. Unknown usage appears as null, so the result is only
+an upper bound until Pi reports usage or you supply `--used`.
+
+Budget diagnostics go to stderr unless quiet. Use `--budget` for JSON in
+either mode. Percentage reviews and tasks include budget metadata. Raw
+page reads and legacy task packets retain their format. Labels and task
+metadata count toward the ceiling. A larger ceiling can increase total
+reading cost, as shown in the [offline retrieval replay](https://github.com/claytonfraga/spec-slices/blob/release/0.6/experiments/hybrid-budget.md).
 
 ### Before and after one task
 
@@ -375,7 +437,7 @@ capacity checks.
 
 Pi checks for a clean Git root, Linux, child tooling, a matching local model,
 known context usage, an idle server with no queue and two free slots. Each
-slot must fit used context, reserve and 1800 tokens. Heuristic minimums are
+slot must fit used context, reserve, the resolved slice and a one-token gap. Heuristic minimums are
 two logical CPUs and 2048 MiB available RAM per worker plus 1024 MiB free
 GPU memory overall. Unknown capacity or uncertain isolation keeps work serial.
 These are admission checks, not throughput guarantees.
@@ -399,7 +461,7 @@ uses editable parts, restore the complete documents first as described
 below. From the target project root, run
 
 ```sh
-specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.3/spec-slices-0.6.3.zip
+specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.4/spec-slices-0.6.4.zip
 specify extension info spec-slices
 ```
 
@@ -407,7 +469,7 @@ specify extension info spec-slices
 
 Follow the [worked example](docs/pi-workflow.md#configure-checks-before-relying-on-automatic-verification)
 to connect two units to tests, inspect the plan, approve it and advance to
-parent review. These checks are available in the 0.6.3 release.
+parent review. These checks are available in the 0.6.4 release.
 
 | Field in `specs/<feature>/unit-checks.json` | Meaning |
 |---|---|

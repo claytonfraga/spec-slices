@@ -55,6 +55,17 @@ const plan = {
   ],
 }
 
+function isolateEnvironment(t) {
+  for (const name of ["SPEC_SLICES_PI", "SPEC_SLICES_URL"]) {
+    const saved = process.env[name]
+    delete process.env[name]
+    t.after(() => {
+      if (saved === undefined) delete process.env[name]
+      else process.env[name] = saved
+    })
+  }
+}
+
 function scheduler(t, options = {}) {
   const hooks = {}
   const runs = []
@@ -65,14 +76,7 @@ function scheduler(t, options = {}) {
     getContextUsage: () => ({ tokens: 10 }),
     ui: { notify() {} },
   }
-  for (const name of ["SPEC_SLICES_PI", "SPEC_SLICES_URL"]) {
-    const saved = process.env[name]
-    delete process.env[name]
-    t.after(() => {
-      if (saved === undefined) delete process.env[name]
-      else process.env[name] = saved
-    })
-  }
+  isolateEnvironment(t)
   let report
   install({
     on(name, handler) { hooks[name] = handler },
@@ -189,4 +193,84 @@ test("manual unit verification runs the offline CLI only in a trusted idle proje
   assert.deepEqual(calls[0][1].slice(1), ["--verify-unit", "T003.1"])
   assert.match(notices.at(-1)[0], /"status":"failed"/)
   assert.equal(notices.at(-1)[1], "warning")
+})
+
+test("budget refreshes Pi usage, model and reserve and only explains on request", async t => {
+  isolateEnvironment(t)
+  const hooks = {}
+  const calls = []
+  const notices = []
+  const budget = {
+    server_slot_ctx: 32768, client_ctx: 65536, effective_ctx: 32768, used_tokens: null,
+    reserve_budget: 8192, slice_budget: 1024, mode: "adaptive", available_ctx: null,
+    limiting_factor: "percent", harness_reserve: 8192,
+  }
+  install({
+    on(name, handler) { hooks[name] = handler },
+    registerCommand(name, command) { hooks[name] = command.handler },
+    getSettings: () => ({ compaction: {
+      reserveTokens: 8192, modelOverrides: { "fixture/other": { reserveTokens: 12288 } },
+    } }),
+    async exec(command, args, options) {
+      const info = JSON.parse(process.env.SPEC_SLICES_PI)
+      calls.push({ command, args, options, info })
+      return { code: 0, stdout: JSON.stringify({ ...budget, used_tokens: info.used,
+        explanation: args.includes("--explain") ? { policy: { mode: "adaptive" }, strict_gap_tokens: 1 } : undefined }) }
+    },
+  })
+  const ctx = {
+    model: { ...model, contextWindow: 65536, maxTokens: 4096 },
+    isProjectTrusted: () => true, cwd: process.cwd(),
+    ui: { notify(...args) { notices.push(args) } },
+  }
+  const run = hooks["slice-budget"]
+  await run("", { ...ctx, isProjectTrusted: () => false })
+  await run("explain --other", ctx)
+  assert.equal(calls.length, 0)
+  hooks.session_start({}, ctx)
+  ctx.getContextUsage = () => ({ tokens: 0 })
+  await run("", ctx)
+  assert.equal(calls[0].command, "python3")
+  assert.deepEqual(calls[0].args.slice(1), ["--budget"])
+  assert.equal(calls[0].options.cwd, ctx.cwd)
+  assert.equal(calls[0].info.used, 0)
+  assert.equal(calls[0].info.reserve, 8192)
+  assert.equal(notices.at(-1)[1], "info")
+  assert.match(notices.at(-1)[0], /1024/)
+  assert.doesNotMatch(notices.at(-1)[0], /strict_gap_tokens/)
+  ctx.getContextUsage = () => ({ tokens: null })
+  hooks.session_compact({}, ctx)
+  assert.equal(JSON.parse(process.env.SPEC_SLICES_PI).used, null)
+  await run("explain", ctx)
+  assert.deepEqual(calls[1].args.slice(1), ["--budget", "--explain"])
+  assert.equal(calls[1].info.used, null)
+  assert.match(notices.at(-1)[0], /unknown/i)
+  assert.match(notices.at(-1)[0], /strict_gap_tokens/)
+  ctx.model = { ...ctx.model, id: "other" }
+  ctx.getContextUsage = () => ({ tokens: 42 })
+  hooks.model_select({ model: ctx.model }, ctx)
+  await run("", ctx)
+  assert.equal(calls[2].info.model, "other")
+  assert.equal(calls[2].info.reserve, 12288)
+  assert.equal(calls[2].info.used, 42)
+})
+
+test("budget warns on CLI failures and ignores incomplete output", async t => {
+  isolateEnvironment(t)
+  const notices = []
+  const ctx = {
+    model, isProjectTrusted: () => true, cwd: process.cwd(),
+    ui: { notify(...args) { notices.push(args) } },
+  }
+  let run
+  for (const result of [{ code: 1 }, { code: 0, stdout: "{" }, { code: 0, truncated: true, stdout: "{}" }]) {
+    install({
+      on() {},
+      registerCommand(name, command) { if (name === "slice-budget") run = command.handler },
+      async exec() { return result },
+    })
+    await run("", ctx)
+    assert.equal(notices.at(-1)[1], "warning")
+  }
+  assert.equal(JSON.parse(process.env.SPEC_SLICES_PI).used, null)
 })

@@ -56,10 +56,7 @@ def run(args, server, count, validate, api, progress):
         raise ValueError("Unsafe cache")
     if args.review:
         folder = scope(args.feature)
-        window = min(capacity, args.window) if args.window is not None else capacity
-        reserve = window // 3 if args.reserve is None else args.reserve
-        used = args.used
-        limit = window - reserve if args.limit is None else args.limit
+        state = {}
     else:
         rid = args.review_id
         if not re.fullmatch("[a-f0-9]{64}", rid):
@@ -71,21 +68,12 @@ def run(args, server, count, validate, api, progress):
         if state["server"] != list(server):
             raise ValueError("Model or window changed")
         folder = scope(state["feature"])
-        window, reserve, used, limit = (state[k] for k in ("window", "reserve", "used", "limit"))
-        if args.window is not None:
-            window = min(window, args.window)
-        if args.reserve is not None:
-            reserve = max(reserve, args.reserve)
-        if args.used is not None:
-            used = args.used
-        if args.limit is not None:
-            limit = min(limit, args.limit)
-    if not 0 <= reserve < window or used is not None and used < 0:
-        raise ValueError("Invalid context settings")
-    available = None if used is None else max(0, window - reserve - used)
-    limit = min(limit, window - reserve - (used or 0))
-    if limit <= 0:
-        raise ValueError("No available budget")
+    if state.get("mode") == "fixed" and args.limit is None:
+        args.policy = dict(args.policy, mode="fixed", limit=state["limit"])
+    resolved = api.budget.report(args, capacity, progress, state)
+    window, reserve = resolved["effective_ctx"], resolved["reserve_budget"]
+    used, limit = resolved["used_tokens"], resolved["slice_budget"]
+    available = resolved["available_ctx"]
 
     balance = "unknown" if available is None else f"{available:,} tokens"
     progress(f"Context | Window {window:,} | Available {balance} | Page limit {limit:,}")
@@ -99,7 +87,7 @@ def run(args, server, count, validate, api, progress):
         overhead = max(count(label(dict(source=p, start=len(api.layout.read(p)), end=len(api.layout.read(p)))))
                        for p in inputs())
         result = api.generate(model, window, count, used, reserve, validate=validate,
-                              inputs=inputs, task_pages=args.task_pages, ceiling=max(1, limit - overhead), progress=progress)
+                              inputs=inputs, percent=resolved["mode"] == "percent", task_pages=args.task_pages, ceiling=max(1, limit - overhead), progress=progress)
         files = json.loads(Path(result["manifest"]).read_bytes())["files"]
         progress("Checking page sizes and source integrity...")
         pages, ranges = [], {}
@@ -111,7 +99,7 @@ def run(args, server, count, validate, api, progress):
                     raise ValueError(f"Block exceeds budget in {name} at byte {part['start']}")
                 pages.append(page)
             ranges[name] = [first, len(pages)] if entry["parts"] else []
-        state = dict(server=server, feature=folder.name if folder else None,
+        state = dict(server=server, mode=resolved["mode"], feature=folder.name if folder else None,
                      window=window, reserve=reserve, used=used, limit=limit,
                      hashes={k: v["sha256"] for k, v in files.items()},
                      pages=pages, session=secrets.token_hex(16))
@@ -144,6 +132,8 @@ def run(args, server, count, validate, api, progress):
         if raw != originals[page["source"]][page["start"]:page["end"]]:
             raise ValueError("Invalid source range")
         response = label(page) + raw
+    if isinstance(response, dict) and resolved["mode"] == "percent":
+        response["budget"] = resolved
     output = response if isinstance(response, bytes) else json.dumps(response).encode() + b"\n"
     if count(output) > (limit if args.page is not None else window - reserve - (used or 0)):
         raise ValueError("Response exceeds budget")

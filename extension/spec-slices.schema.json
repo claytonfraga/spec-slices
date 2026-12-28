@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "harness": {
+      "const": "pi"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "task_pages": {
+      "type": "boolean"
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "fixed",
+            "percent"
+          ]
+        },
+        "safety_margin_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 2048
+        },
+        "respect_harness_reserve": {
+          "const": true
+        },
+        "slice_ratio": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1,
+          "default": 0.03
+        },
+        "min_slice_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 600
+        },
+        "max_slice_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 2400
+        },
+        "reserve_ratio": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1,
+          "default": 0.15
+        },
+        "min_reserve_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1024
+        },
+        "max_reserve_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 4096
+        }
+      },
+      "description": "CLI enforces ordered bounds and a ratio sum below one. Defaults to fixed with limit, otherwise percent."
+    }
+  }
+}

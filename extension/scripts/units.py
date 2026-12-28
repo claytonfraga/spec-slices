@@ -120,7 +120,7 @@ def select(args, api, review):
     return folder, raw, packet, steps
 
 
-def emit(args, api, review, count, capacity, validate):
+def emit(args, api, review, count, resolved, validate):
     selected = select(args, api, review)
     _, _, original, steps = selected
     packet = dict(original)
@@ -135,12 +135,9 @@ def emit(args, api, review, count, capacity, validate):
         packet.update(unit=f"{task}.{number}", action=action, check=check, units=len(steps))
     else:
         packet["units"] = {f"{task}.{i}": action for i, (action, _) in enumerate(steps, 1)}
-    window = min(capacity, args.window if args.window is not None else capacity)
-    reserve = args.reserve if args.reserve is not None else window // 3
-    used = args.used or 0
-    if used < 0 or not 0 <= reserve < window:
-        raise ValueError("Invalid context settings")
-    limit = min(args.limit if args.limit is not None else 1800, window - reserve - used)
+    limit = resolved["slice_budget"]
+    if resolved["mode"] == "percent":
+        packet["budget"] = resolved
     output = json.dumps(packet, ensure_ascii=False) + "\n"
     if count(output.encode()) > limit:
         raise ValueError("Task exceeds budget. Select a single unit or adjust --limit")

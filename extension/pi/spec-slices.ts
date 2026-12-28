@@ -149,10 +149,15 @@ export default function (pi: ExtensionAPI) {
         url = base.origin
       }
     } catch { /* Python will refuse an unsupported active provider. */ }
+    const compaction = pi.getSettings?.()?.compaction
+    const reserve = compaction?.modelOverrides?.[model.provider + "/" + model.id]?.reserveTokens
+      ?? compaction?.reserveTokens
+    const used = ctx.getContextUsage?.()?.tokens
     process.env.SPEC_SLICES_PI = JSON.stringify({
       model: model.id, provider: model.provider, url,
       window: model.contextWindow, output: model.maxTokens,
-      used: ctx.getContextUsage()?.tokens ?? null,
+      reserve: reserve != null && Number.isSafeInteger(reserve) && reserve >= 0 ? reserve : undefined,
+      used: used != null && Number.isSafeInteger(used) && used >= 0 ? used : null,
     })
   }
   let running = false
@@ -169,6 +174,42 @@ export default function (pi: ExtensionAPI) {
         "Stop after the first increment or a blocker."
     } finally { running = false }
   }
+  pi.registerCommand("slice-budget", {
+    description: "Show the current context and slice budget. Use /slice-budget explain for details.",
+    async handler(args, ctx) {
+      const option = args.trim()
+      if (!ctx.isProjectTrusted?.() || (option && option !== "explain")) {
+        ctx.ui.notify("Use /slice-budget or /slice-budget explain in a trusted project.", "warning")
+        return
+      }
+      try {
+        update(ctx)
+        const argv = [script, "--budget"]
+        if (option) argv.push("--explain")
+        const result = await pi.exec("python3", argv, {
+          cwd: ctx.cwd, signal: ctx.signal, timeout: 30000, maxBuffer: 65536,
+        })
+        if (result.killed || result.truncated || result.code !== 0) {
+          ctx.ui.notify(result.stderr?.trim() || "Spec Slices budget unavailable.", "warning")
+          return
+        }
+        const b = JSON.parse(result.stdout)
+        const lines = [
+          `Slice budget: ${b.slice_budget ?? "unknown"} tokens (${b.mode ?? "unknown"})`,
+          `Context: ${b.effective_ctx ?? "unknown"} effective, ${b.server_slot_ctx ?? "unknown"} per slot, ${b.client_ctx ?? "unknown"} client`,
+          `Used: ${b.used_tokens ?? "unknown"}, reserved: ${b.reserve_budget ?? "unknown"}, available: ${b.available_ctx ?? "unknown"}`,
+          `Limited by: ${b.limiting_factor ?? "unknown"}`,
+        ]
+        if (option && b.explanation) {
+          lines.push(`Harness reserve: ${b.harness_reserve ?? "unknown"}`)
+          lines.push(JSON.stringify(b.explanation, null, 2))
+        }
+        ctx.ui.notify(lines.join("\n"), "info")
+      } catch {
+        ctx.ui.notify("Spec Slices budget unavailable.", "warning")
+      }
+    },
+  })
   pi.registerCommand("slice-verify", {
     description: "Run the locally approved checks for a unit, e.g. /slice-verify T003.1",
     async handler(args, ctx) {
@@ -255,6 +296,7 @@ export default function (pi: ExtensionAPI) {
     }
   })
   pi.on("session_start", (_, ctx) => update(ctx))
+  pi.on("session_compact", (_, ctx) => update(ctx))
   pi.on("model_select", (event, ctx) => update(ctx, event.model))
   pi.on("tool_call", (event, ctx) => { if (event.toolName === "bash") update(ctx) })
   pi.on("user_bash", (_, ctx) => update(ctx))

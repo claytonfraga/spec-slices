@@ -119,7 +119,7 @@ def _discover(raw, descriptions, definitions):
     return owners, max(1, len(stories))
 
 
-def _capacity(capacity, used, reserve, slots, metrics, hardware, model, reasons):
+def _capacity(capacity, used, reserve, slots, metrics, hardware, model, reasons, slice_budget):
     # Conservative headroom for local jobs, not a benchmark or memory reservation.
     values = (capacity, used, reserve)
     if (not isinstance(model, str) or not model.strip() or
@@ -136,7 +136,7 @@ def _capacity(capacity, used, reserve, slots, metrics, hardware, model, reasons)
         reasons.append("Busy or unknown slots")
         return 1
     # Without explicit slot pinning each worker must fit the smallest slot.
-    if len(slots) < 2 or min(capacity, min(s["n_ctx"] for s in slots)) < used + reserve + 1800:
+    if len(slots) < 2 or min(capacity, min(s["n_ctx"] for s in slots)) <= used + reserve + slice_budget:
         reasons.append("Insufficient idle slots or per-slot context")
         return 1
     if not isinstance(hardware, dict) or any(
@@ -154,7 +154,7 @@ def _capacity(capacity, used, reserve, slots, metrics, hardware, model, reasons)
 
 
 def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
-         slots: list, metrics: dict, hardware: dict, model: str) -> dict:
+         slots: list, metrics: dict, hardware: dict, model: str, *, slice_budget=1800) -> dict:
     """Recommend one open item per independent story. Do not mutate task state."""
     path = folder / "tasks.md"
     raw = layout.read(path)
@@ -186,7 +186,7 @@ def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
     if limit == 1:
         reasons.append("Policy or discovered scopes allow at most one worker")
     else:
-        limit = min(limit, _capacity(capacity, used, reserve, slots, metrics, hardware, model, reasons))
+        limit = min(limit, _capacity(capacity, used, reserve, slots, metrics, hardware, model, reasons, slice_budget))
 
     assignments = []
     seen = set()

@@ -3,6 +3,8 @@ import sys
 
 
 def operation(args):
+    if getattr(args, "budget", False):
+        return "Resolve budget"
     if getattr(args, "schedule", False):
         return "Plan story workers"
     if getattr(args, "task", None):

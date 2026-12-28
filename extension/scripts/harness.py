@@ -1,4 +1,9 @@
 """Identify the active local tokenizer without reading Pi session transcripts."""
+if __package__:
+    from . import budget
+else:
+    import budget
+
 import ipaddress
 import json
 import os
@@ -49,17 +54,15 @@ def configured():
 def apply(args):
     config = Path(".specify/spec-slices.json")
     options = json.loads(config.read_bytes()) if config.is_file() else {}
-    if not isinstance(options, dict) or set(options) - {"harness", "limit", "task_pages"}:
+    if not isinstance(options, dict) or set(options) - {"harness", "limit", "task_pages", "budget"}:
         raise ValueError("Invalid .specify/spec-slices.json")
     if options.get("harness") not in (None, "pi"):
         raise ValueError("Unknown harness")
     args.task_pages = options.get("task_pages", False)
     if type(args.task_pages) is not bool:
         raise ValueError("task_pages must be boolean")
-    if (args.review or args.task) and args.limit is None:
-        args.limit = options.get("limit")
-        if args.limit is not None and (type(args.limit) is not int or args.limit <= 0):
-            raise ValueError("Invalid page limit")
+    args.policy = budget.configure(options, args.limit)
+    args.harness_floor = 0
     active = os.getenv("SPEC_SLICES_PI")
     args.origin = "llama-server"
     if args.url or not (active or options.get("harness") == "pi"):
@@ -75,7 +78,9 @@ def apply(args):
     if any(type(n) is not int or n <= 0 for n in (window, output)):
         raise ValueError("Invalid Pi limits")
     args.window = window if args.window is None else min(window, args.window)
-    if args.reserve is None:
-        args.reserve = max(output + 2048, info.get("reserve", 0))
+    reserve = info.get("reserve", 0)
+    if type(reserve) is not int or reserve < 0:
+        raise ValueError("Invalid Pi reserve")
+    args.harness_floor = max(output + args.policy["safety_margin_tokens"], reserve)
     if args.used is None and info.get("used") is not None:
         args.used = info["used"]

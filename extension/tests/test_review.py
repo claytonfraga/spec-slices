@@ -137,8 +137,16 @@ class ReviewCLI(unittest.TestCase):
         self.assertEqual(recovered, originals)
         self.assertEqual(self.status()["remaining"], [])
 
+    def test_budget_cli(self):
+        self.window = 4096
+        self.invoke("--budget", "--used", 2472, reject=True)
+        info = json.loads(self.invoke("--budget", "--explain", "--used", 2471))
+        self.assertEqual(info["slice_budget"], 600)
+        self.assertTrue(info["explanation"]["usage_known"])
+        self.invoke("--review", "--window", 2048, "--used", 1000, "--reserve", 600, reject=True)
+
     def test_explicit_budget(self):
-        menu = self.start("--window", 2048, "--used", 1000, "--reserve", 600)
+        menu = self.start("--limit", 1800, "--window", 2048, "--used", 1000, "--reserve", 600)
         self.assertEqual(menu["available"], 448)
 
     def test_no_partial_delivery_when_usage_grows(self):

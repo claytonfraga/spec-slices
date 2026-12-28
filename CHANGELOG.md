@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.4
+
+- Resolve per-slot percentage budgets with configurable bounds, strict headroom and Pi output protection. Preserve fixed project limits.
+- Add `/slice-budget explain`, CLI diagnostics, schema and offline replay results.
+
 ## 0.6.3
 
 - Bundle the full Pi workflow guide, English and Portuguese prompts, verification examples and recovery instructions.
