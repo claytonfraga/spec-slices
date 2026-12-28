@@ -1,27 +1,78 @@
 # Spec Slices
 
-[Focused work](#focused-work-and-persistent-checkpoints) · [Install](#install-with-spec-kit) · [Pi setup](#task-units-and-pi) · [BDD](#executable-gherkin-with-playwright-bdd) · [Before and after](#before-and-after-one-task) · [Run a review](#run-a-review)
+Spec Slices gives a coding agent one task at a time from a Spec Kit project.
+It keeps the original Markdown, identifies the next action and lets a project
+associate executable checks with that action.
+
+**Start here:** [Pi setup and full-queue prompt](docs/pi-workflow.md) ·
+[Prompt em português](docs/pi-workflow.md#portuguese-prompt-for-pi) ·
+[Verify a unit](docs/pi-workflow.md#verify-record-and-advance) ·
+[Resume after a stop](docs/pi-workflow.md#resume-after-a-stop) ·
+[Install Spec Kit](#install-with-spec-kit) · [BDD](#executable-gherkin-with-playwright-bdd)
+
+| Choose a release | What you get |
+|---|---|
+| [0.6.2 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.2) | Based on 0.6.1. Adds manual and automatic checks for configured units. Use this for the walkthrough below. |
+| [0.7.0 · npm experimental](https://github.com/claytonfraga/spec-slices/releases/tag/v0.7.0) | A separate line with focused context, persistent checkpoints and session handoffs. See [experimental commands](https://github.com/claytonfraga/spec-slices/blob/v0.7.0/README.md#focused-work-and-persistent-checkpoints). It lacks the 0.6.2 verification runner. |
+
+## Quick start with Pi
+
+From a project with a task list, a configured model and a running local
+tokenizer, install the default release once and start Pi.
+
+```sh
+pi install npm:@claytonfraga/spec-slices@0.6.2
+pi list
+pi
+```
+
+Paste this into Pi as an ordinary message to request continuous, sequential
+work. The [full walkthrough](docs/pi-workflow.md) covers the first run,
+approval of executable checks, interruption and recovery.
+
+```text
+Use Spec Slices 0.6.2 to inspect the current project and the first open
+unit now. Prepare missing verification plans using the acceptance criteria.
+Follow the constitution, specification and plan. Implement one unit at a
+time, run its checks, resolve failures and record evidence. Complete each
+task according to the project's delivery rules. After each delivery,
+read the queue again and start the next unit. Continue sequentially until
+all tasks are complete or a blocker requires human action.
+```
+
+Pi controls the session. The prompt asks the model to repeat the cycle.
+If it stops, [resume from evidence](docs/pi-workflow.md#resume-after-a-stop).
+The scheduler command `/slice-run` requests a single increment.
 
 ## Which command should I use?
 
-Version 0.7.0 adds focused Pi sessions, selective retrieval, offline checkpoints
-and local history. Use the existing review commands for complete documents,
-or start with `/slice-focus` for a single work order.
+The following table describes 0.6.2. The `/speckit.*` commands require the
+project's Spec Kit integration. The Pi adapter supplies `/slice-verify`
+and `/slice-run`.
 
 | Goal | Pi command | What changes |
 |---|---|---|
+| Start with the first open unit | `/speckit.spec-slices.task resume` | Retrieves the task, first action and check when defined |
+| Run approved checks on demand | `/slice-verify T010.1` | Shows the structured result and local log paths for that unit |
+| Schedule one increment | `/slice-run` | May dispatch workers when capacity and task isolation permit |
 | Refresh the review after editing a document | `/speckit.spec-slices.sync` | Rebuilds the menu and publishes editable parts and indexes where needed |
 | Read the first open task in document order | `/speckit.spec-slices.task next` | Shows the original item, source paths and any available units |
 | Inspect a particular task | `/speckit.spec-slices.task T010` | Shows that task and its unit menu |
 | Inspect one unit | `/speckit.spec-slices.task T010.2` | Shows the parent item, one action and its acceptance check |
 | Prepare for a tool that parses whole Markdown files | `/speckit.spec-slices.restore` | Reassembles the managed documents offline, preserving edits |
 
-These commands describe the requests made by the Pi prompts. The underlying
-`--task` CLI only reads the task. The Pi prompt can guide the agent to work
+These commands describe the requests made by the Pi prompts. Plain CLI task selectors read the queue.
+In 0.6.2, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
 on the selected unit. To inspect a task without asking an agent to implement
 it, use the terminal commands in the [example](#before-and-after-one-task).
 
 ## Focused work and persistent checkpoints
+
+**Experimental 0.7.0 only.** This section describes the code on `main`.
+Use `pi install npm:@claytonfraga/spec-slices@0.7.0` and the
+[matching Spec Kit ZIP](https://github.com/claytonfraga/spec-slices/releases/download/v0.7.0/spec-slices-0.7.0.zip)
+for this workflow. Use one adapter at a time. For structured verification,
+follow the [0.6.2 guide](docs/pi-workflow.md).
 
 A task is a Markdown checkbox. A unit is one check inside that task. A checkpoint
 records what was checked and which files supported that decision. Closing a
@@ -241,7 +292,7 @@ the target Spec Kit project, run the installation command and confirm the
 source when prompted.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.7.0/spec-slices-0.7.0.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.2/spec-slices-0.6.2.zip
 specify extension info spec-slices
 ```
 
@@ -262,7 +313,7 @@ adapter features. Other harnesses can call the CLI with an explicit tokenizer
 and context budget. The local tokenizer may report a different count for a
 model used by another harness.
 
-The installation URL above pins the 0.7.0 release. Check the installed scripts
+The installation URL above pins the 0.6.2 release. Check the installed scripts
 and Pi adapter against their release or Git revision when troubleshooting.
 
 ### Task units and Pi
@@ -278,7 +329,7 @@ pi list
 The npm tarball bundles the Python modules needed by the extension.
 Provide Python 3.10+ and a supported local tokenizer for review. No npm
 login is needed for public installation. To pin this release, use
-`pi install npm:@claytonfraga/spec-slices@0.7.0`. Use one adapter at a time.
+`pi install npm:@claytonfraga/spec-slices@0.6.2` for the default release. Use one adapter at a time.
 Move any manually copied `spec-slices.ts` out of Pi's extensions directory
 before restarting Pi. Keep the Spec Kit ZIP if you use its commands and hooks.
 
@@ -287,7 +338,7 @@ dependencies in the environment used to launch Pi.
 
 ```sh
 python3 -m pip install 'markdown-it-py>=3,<5'
-pi install git:github.com/claytonfraga/spec-slices@v0.7.0
+pi install git:github.com/claytonfraga/spec-slices@v0.6.2
 ```
 
 For a manual adapter installation, start from the target repository root
@@ -375,6 +426,8 @@ The second call returns the original T010 text, the editable source path,
 the action “Issue a receipt” and its check. It omits T011 and the first
 unit's instructions. No extra checkbox or file is created for T010.2.
 The number after the dot is the one-based position in the list.
+The [verification walkthrough](docs/pi-workflow.md#configure-checks-before-relying-on-automatic-verification)
+uses these IDs to connect the two units to executable tests.
 Since 0.5.0 the extension recognizes IDs such as `T055-A` and `T055-B`, including
 task labels in bold. The full ID is used in task lookup, index labels and
 scheduling. A unit of `T055-A` is selected as `T055-A.1`. The
@@ -392,7 +445,7 @@ returns its full Markdown item and an empty menu. To continue after
 validating all checks through T010.1, run:
 
 ```sh
-python3 .specify/extensions/spec-slices/scripts/slices.py --task resume --after T010.1 --evidence reports/receipt.json
+python3 .specify/extensions/spec-slices/scripts/slices.py --task resume --after T010.1 --evidence reports/return-1.json
 ```
 
 This returns T010.2 directly. After the last unit, `review_parent: true`
@@ -400,8 +453,9 @@ signals that the original acceptance criteria and regression results need
 review. The selector is stateless. Keep the last verified ID, source
 revision, result and evidence path in your handoff. Recheck them after
 edits or unit reordering. The command requires a nonempty regular file
-inside the workspace, rejects symlinks and a different task ID, and never
-opens the evidence contents or marks a task complete.
+inside the workspace, rejects symlinks and a different task ID, and leaves
+the task open. The runner can hash the file to detect changes. Assess what
+the evidence demonstrates before advancing.
 
 In Pi, a prompt mentioning Spec Slices or spec-slices receives guidance
 for queue implementation. Explicit task selectors and project validation
@@ -429,7 +483,8 @@ evidence. It does not guarantee lower total session usage or better answers.
 
 In a trusted Pi project run `/slice-run` or send exactly
 `Spec Slices: implemente a fila` or `Spec Slices: implement the queue`.
-These are implementation requests. For a read-only preview use
+These requests stop after one increment or a blocker. For continuous work
+use the [queue prompt](docs/pi-workflow.md#one-prompt-for-the-whole-queue). For a read-only preview use
 `python3 .specify/extensions/spec-slices/scripts/slices.py --schedule --agent-workers 2`.
 The caller limit defaults to one. The CLI never starts workers.
 
@@ -467,9 +522,32 @@ uses editable parts, restore the complete documents first as described
 below. From the target project root, run
 
 ```sh
-specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.7.0/spec-slices-0.7.0.zip
+specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.2/spec-slices-0.6.2.zip
 specify extension info spec-slices
 ```
+
+## Structured unit verification
+
+Follow the [worked example](docs/pi-workflow.md#configure-checks-before-relying-on-automatic-verification)
+to connect two units to tests, inspect the plan, approve it and advance to
+parent review. These checks are available in the 0.6.2 release.
+
+| Field in `specs/<feature>/unit-checks.json` | Meaning |
+|---|---|
+| Top-level key | A unit ID such as `T010.1`, or an unsplit task ID for manual verification. Each key maps to one to eight commands in execution order. |
+| `id` | Unique per unit. Use 1–64 letters from the English alphabet, digits, hyphens or underscores. |
+| `argv` | Array of strings starting with the executable. The runner passes arguments directly, so shell pipes and redirects are not interpreted. |
+| `cwd` | Optional project-relative working directory. Defaults to the project root. |
+| `inputs` | Optional list of project-relative files checked for changes during execution. Paths are relative to the project root even when `cwd` differs. |
+| `timeout` | Integer seconds per command, default 30. The sum per unit cannot exceed 300. |
+
+The file limit is 64 KiB. Checks run sequentially. The first failure skips
+remaining commands. Inspect `status`, each `exit_code` and the full logs
+linked by the receipt. The summary recognizes selected test output from
+the last 32 KiB of each log. A missing summary can mean the tool uses a
+different output format. Receipts and logs live under
+`$XDG_STATE_HOME/spec-slices-verification` or
+`~/.local/state/spec-slices-verification` by default.
 
 ## How to use
 
@@ -803,6 +881,11 @@ add a parameterized step under `acceptance/steps/` once. Keep selectors
 and fixture setup there. Never edit generated test files.
 
 ## Releasing for Spec Kit and Pi
+
+This section describes the workflow on `main`. For 0.6 releases see the
+[release branch instructions](https://github.com/claytonfraga/spec-slices/blob/release/0.6/README.md#releasing-for-spec-kit-and-pi).
+Check the intended npm distribution tag before publishing. An unqualified
+publish on this branch can move `latest` away from the default release.
 
 Open a release PR with matching versions in `extension/extension.yml`,
 `package.json` and `CITATION.cff`, plus a changelog entry. After it passes
