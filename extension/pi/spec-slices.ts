@@ -1,8 +1,8 @@
 // Pi launches shell tools as children of this process. Never export headers or keys.
 import { createHash } from "node:crypto"
-import { existsSync, lstatSync, mkdtempSync, realpathSync } from "node:fs"
+import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent"
 
@@ -13,6 +13,12 @@ const personal = join(homedir(), ".pi/agent/spec-slices/scripts/slices.py")
 const project = ".specify/extensions/spec-slices/scripts/slices.py"
 // Package installs use their matching runtime. Standalone adapters use an installed copy.
 const script = existsSync(bundled) ? bundled : existsSync(personal) ? personal : project
+const guidance = [
+  join(dirname(bundled), "../guidance/requirements.md"),
+  join(homedir(), ".pi/agent/spec-slices/guidance/requirements.md"),
+  join(process.cwd(), ".specify/extensions/spec-slices/guidance/requirements.md"),
+].find(existsSync) ?? join(dirname(script), "../guidance/requirements.md")
+const guidanceText = existsSync(guidance) ? readFileSync(guidance, "utf8") : ""
 const resume = "python3 '" + script.replaceAll("'", "'\\''") + "' --task resume"
 const readTools = ["read", "find", "grep", "ls"]
 
@@ -70,7 +76,9 @@ function restrictWorker(pi: ExtensionAPI, worker: Worker) {
 }
 
 async function dispatch(pi: ExtensionAPI, ctx: ExtensionContext) {
-  const serial = "Spec Slices: use one agent and run " + resume + "."
+  const serial = "Spec Slices: use one agent and run " + resume + ". " +
+    "Apply the installed requirements policy at " + guidance + " by default, reading only relevant guidance for the active unit. " +
+    "Keep requirements observable, source-linked and verifiable. Apply readiness and evidence-based completion. Honor requirements.acceptance_automation (default required), resolve ambiguity from project sources, preserve choice of valid tools and order, and treat declarations as non-evidence."
   if (!ctx.isProjectTrusted?.() || !ctx.model || process.platform !== "linux") return serial
   const { provider, id: model, baseUrl: url } = ctx.model
   const execute = async (command: string, args: string[], cwd = ctx.cwd, timeout = 30000) => {
@@ -112,6 +120,8 @@ async function dispatch(pi: ExtensionAPI, ctx: ExtensionContext) {
   const results = await Promise.allSettled(workers.map(async worker => {
     const prompt = "Implement only " + worker.task + " of " + worker.story +
       " in the active Spec Kit feature. Read its source requirements first. " +
+      "Apply the installed requirements policy below. Read the project's requirements.acceptance_automation setting, default required. Use only relevant guidance for this task.\n\n" +
+      guidanceText + "\n\n" +
       "Use literal relative paths. Only write inside " + worker.paths.join(", ") +
       ". Leave changes for parent review and tests. Report blockers and proposed checks."
     await execute("env", ["SPEC_SLICES_WORKER=" + JSON.stringify(worker),
@@ -168,6 +178,8 @@ export default function (pi: ExtensionAPI) {
       update(ctx)
       const result = await dispatch(pi, ctx)
       return result + "\nRespect project rules and preserve work in progress. " +
+        "Apply the installed requirements policy at " + guidance + " by default, using only the relevant guidance for each active unit. " +
+        "Verify evidence against the selected requirements and honor requirements.acceptance_automation (default required). " +
         "Deliver one usable increment at a time. Validate existing evidence before resuming. " +
         "Run focused checks and regression on the integrated candidate. " +
         "Never deploy without authorization. Report results, blockers and the next step. " +
@@ -257,7 +269,7 @@ export default function (pi: ExtensionAPI) {
         "Work on one unit at a time and record its check, evidence and next ID. " +
         "For BDD, reuse acceptance/steps and validate .feature files with npm --prefix acceptance run check. " +
         "To initialize a new suite on request use node " + JSON.stringify(join(script, "../../bdd/init.mjs")) + ". " +
-        "Honor explicit selectors and project validation rules. Apply .specify/extensions/spec-slices/guidance/requirements.md by default, reading only portions relevant to this unit. Keep functional and nonfunctional requirements observable, source-linked and verifiable. Apply readiness and completion to the selected unit. Automate acceptance by default and honor requirements.acceptance_automation. Resolve ambiguity from project sources, escalate indispensable decisions only and continue independent work. Preserve choice of valid tools and order. Use software for deterministic checks and the agent for semantic judgments. Claims are not evidence.",
+        "Honor explicit selectors and project validation rules. Apply the installed requirements policy at " + JSON.stringify(guidance) + " by default, reading only portions relevant to this unit. Keep functional and nonfunctional requirements observable, source-linked and verifiable. Apply readiness and completion to the selected unit. Automate acceptance by default and honor requirements.acceptance_automation. Resolve ambiguity from project sources, escalate indispensable decisions only and continue independent work. Preserve choice of valid tools and order. Use software for deterministic checks and the agent for semantic judgments. Claims are not evidence.",
     }
   })
   // Track successful task inspections only within the current agent run.

@@ -118,7 +118,7 @@ def select(args, api, review):
         raise ValueError("Expected [action, check] pairs")
     packet = dict(task=task, status=status, sources=sources, original=raw[start:end].decode(),
                   requirements_policy={"acceptance_automation": getattr(args, "acceptance_automation", "required"),
-                                       "guidance": ".specify/extensions/spec-slices/guidance/requirements.md"})
+                                       "guidance": str(Path(__file__).resolve().parents[1] / "guidance" / "requirements.md")})
     return folder, raw, packet, steps
 
 

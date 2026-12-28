@@ -8,8 +8,15 @@ and issuing a receipt can be two units of one task. The original task still
 owns the acceptance criteria. Pi can implement the changes, run checks and
 update the queue. Spec Slices supplies the current work order and runs checks
 that the project has configured. Version 0.6.5 also applies the bundled
-requirements policy by default, linking observable criteria to sources and
-revision-relevant evidence. Its installed copy works offline.
+requirements policy in Spec Slices prompts, queue commands and their scheduled
+workers, linking observable criteria to sources and revision-relevant
+evidence. It does not alter unrelated Pi conversations. Its installed copy
+works offline.
+
+In Pi, the adapter adds queue guidance when a request mentions Spec Slices and
+when `/slice-run` dispatches work. Scheduled workers receive the policy text
+directly, so they do not need to open a package path outside their restricted
+worktree.
 
 ## Start from the project root
 

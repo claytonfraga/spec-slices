@@ -235,10 +235,12 @@ cp .specify/extensions/spec-slices/pi/spec-slices.ts ~/.pi/agent/extensions/
 ```
 
 For a Pi-only installation, copy the release's scripts directory (including
-vendor) to `~/.pi/agent/spec-slices/scripts` alongside the standalone adapter
-installation above. A standalone adapter uses that runtime when available
-and otherwise uses the project-installed extension. A Pi package install
-uses the runtime from that same package. Reload Pi after updates.
+vendor) to `~/.pi/agent/spec-slices/scripts` and copy
+`extension/guidance/` to `~/.pi/agent/spec-slices/guidance` alongside the
+standalone adapter installation above. A standalone adapter uses that runtime
+when available and otherwise uses the project-installed extension. A Pi
+package install uses the runtime from that same package. Reload Pi after
+updates.
 
 The adapter supplies model metadata to shell tools when a session starts
 and when the selected model changes. It does not export credentials.
@@ -254,7 +256,7 @@ keys into the project's `.specify/spec-slices.json`.
 | `harness` | Uses the Pi provider and model configured on this machine when session metadata is absent |
 | `limit` | Sets a per-page and per-task response ceiling in tokens. The available budget can reduce it further |
 | `task_pages` | Places boundaries around each open top-level task item in `tasks.md` during review |
-| `requirements.acceptance_automation` | `required` by default, `preferred` when justified manual observation is needed, or `not-required` when the project explicitly allows it |
+| `requirements.acceptance_automation` | `required` by default, `preferred` when justified manual observation is needed, or `not-required` when the project explicitly allows it. This changes the requirement-authoring policy, not the existing verification runner. |
 
 For example, merge this with existing options in `.specify/spec-slices.json`:
 
@@ -615,14 +617,15 @@ partial review. Older scripts can still use `--find KEY` and
 
 ### Verify workflow delivery
 
-Spec Kit registers restore before implementation and analysis. It registers
-sync after specification, clarification, planning, task generation,
-implementation and constitution updates. An analysis may leave full
-documents in place. Run sync again when the analysis is finished. The host
-must execute the registered commands. A printed hook announcement alone
-cannot confirm execution. After a document change, check for a successful
-refresh and a menu for the current sources. Each review ID has its own
-delivery record. A stale ID must be replaced after a source change.
+The Spec Slices extension registers restore before implementation and
+analysis, and hooks that apply the requirements policy after constitution,
+specification, clarification, planning, tasks, checklist and implementation.
+It also runs a read-only policy assessment after analysis. The post-analysis
+hook checks claims against requirements and evidence, uses `--keep-originals`
+and reports mismatches. The host must execute the registered commands. A
+printed hook announcement alone cannot confirm execution. After a document change, check
+for a successful refresh and a menu for the current sources. Each review ID
+has its own delivery record. A stale ID must be replaced after a source change.
 
 The extension does not intercept every file read. Restore before any
 operation that expects the full Markdown at a source path, including

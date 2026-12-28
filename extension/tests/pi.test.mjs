@@ -14,7 +14,9 @@ function adapter() {
 test("queue guidance preserves the project prompt and ignores unrelated prompts", () => {
   const start = adapter().before_agent_start
   const request = { systemPrompt: "Project constraints", messageType: "user", prompt: "Use Spec Slices" }
-  assert.match(start(request).systemPrompt, /^Project constraints[\s\S]+--task resume/)
+  const systemPrompt = start(request).systemPrompt
+  assert.match(systemPrompt, /^Project constraints[\s\S]+--task resume/)
+  assert.match(systemPrompt, /requirements policy at[\s\S]+guidance[\\/]requirements\.md/)
   assert.equal(start({ ...request, prompt: "Review my code" }), undefined)
   assert.equal(start({ messageType: "custom" }), undefined)
 })
@@ -118,6 +120,9 @@ test("explicit queue dispatch starts bounded workers and reports editable worktr
   assert.notEqual(s.runs[0].cwd, s.runs[1].cwd)
   for (const { args, cwd } of s.runs) {
     assert.ok(args.includes("--no-mcp") && args.includes("--no-extensions"))
+    assert.match(args.at(-1), /Apply the installed requirements policy below/)
+    assert.match(args.at(-1), /Definition of Ready/)
+    assert.match(args.at(-1), /PENDING_THRESHOLD/)
     assert.equal(args[args.indexOf("--model") + 1], model.id)
     assert.equal(args[args.indexOf("--provider") + 1], model.provider)
     assert.ok(s.report().includes(cwd))
@@ -143,6 +148,7 @@ test("only explicit trusted queue prompts dispatch and worker failures are repor
   assert.equal(s.runs.length, 0)
   const result = await start("Spec Slices: implemente a fila")
   assert.equal(s.runs.length, 2)
+  assert.match(result.systemPrompt, /requirements policy at[\s\S]+guidance[\\/]requirements\.md/)
   assert.match(result.systemPrompt, /failed/)
   assert.match(result.systemPrompt, /only one story at a time/)
   assert.match(result.systemPrompt, /rerun regression tests/)
