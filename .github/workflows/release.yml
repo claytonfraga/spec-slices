@@ -53,7 +53,9 @@ jobs:
           sh scripts/package.sh
           sh scripts/package-pi.sh
           sh scripts/check-pi-package.sh dist/*.tgz
-          npm publish ./dist/*.tgz --access public --ignore-scripts --tag legacy --dry-run
+      - name: Validate npm publication for a release tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: npm publish ./dist/*.tgz --access public --ignore-scripts --tag legacy --dry-run
       - name: Verify packaged BDD starter in Chromium and Firefox
         run: |
           npx --yes playwright@1.66.1 install --with-deps chromium firefox

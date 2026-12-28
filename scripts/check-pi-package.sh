@@ -5,6 +5,7 @@ build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 tar -xzf "$archive" -C "$build"
 cd "$build/package"
+test -s docs/pi-workflow.md
 python3 -B -S extension/scripts/slices.py --help >/dev/null
 node --input-type=module <<'JS'
 import assert from "node:assert/strict";
