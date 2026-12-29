@@ -7,8 +7,8 @@ not require a particular model host. Lifecycle hooks are used when an
 integration provides them. Otherwise, the active command and CLI carry the
 workflow. Pi is one optional adapter, documented separately below.
 
-For the stable line use the [0.6.8 guide](https://github.com/claytonfraga/spec-slices/blob/v0.6.8/README.md)
-and [Spec Kit archive](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.8/spec-slices-0.6.8.zip).
+For the stable line use the [0.6.9 guide](https://github.com/claytonfraga/spec-slices/blob/v0.6.9/README.md)
+and [Spec Kit archive](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.9/spec-slices-0.6.9.zip).
 The source on main follows a separate line. Its focused sessions and
 checkpoints are outside the stable package.
 
@@ -21,7 +21,7 @@ checkpoints are outside the stable package.
 
 | Choose a release | What you get |
 |---|---|
-| [0.6.8 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.8) | Adds [recovery from context pressure](https://github.com/claytonfraga/spec-slices/blob/v0.6.8/README.md#recover-a-context-constrained-resume) and retains [native TLC reviews](https://github.com/claytonfraga/spec-slices/blob/v0.6.8/README.md#slice-tlc-specifications), closure checks, hybrid budgets and approved unit verification. |
+| [0.6.9 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.9) | Adds [typed evidence gates](https://github.com/claytonfraga/spec-slices/blob/v0.6.9/README.md#evaluate-a-typed-evidence-gate-offline) and receipts that can be revalidated offline. Keeps automatic context recovery, TLC reviews, closure checks and hybrid budgets. |
 | [0.8.0 · separate development line](https://github.com/claytonfraga/spec-slices/releases/tag/v0.8.0) | Adds the default requirements policy to Spec Kit, the harness-neutral CLI and the optional Pi adapter, including source-linked criteria, objective readiness and evidence-based completion. |
 
 For new installations use the [stable release](https://github.com/claytonfraga/spec-slices/releases/latest).
@@ -55,16 +55,16 @@ From a project with a task list, a configured model and a running local
 tokenizer, install the current release once and start Pi.
 
 ```sh
-pi install npm:@claytonfraga/spec-slices@0.6.8
+pi install npm:@claytonfraga/spec-slices@0.6.9
 pi list
 pi
 ```
 
 Paste this into Pi as an ordinary message to request continuous, sequential
-work. The [0.6.8 Pi walkthrough](docs/pi-workflow.md) documents the stable
+work. The [0.6.9 Pi walkthrough](docs/pi-workflow.md) documents the stable
 0.6 command set. The 0.8.0 command set is described in this README.
 
-Spec Slices 0.6.8 and 0.8.0 apply the bundled requirements policy
+Spec Slices 0.6.9 and 0.8.0 apply the bundled requirements policy
 automatically in Spec Kit and Pi. The policy is
 `.specify/extensions/spec-slices/guidance/requirements.md`. It defines
 source-linked criteria, objective readiness and completion, evidence-based
@@ -73,7 +73,7 @@ Deterministic structure is checked by tools when available; semantic adequacy
 remains an agent judgment. Both installed copies work offline.
 
 ```text
-Use Spec Slices 0.6.8 to inspect the current project and the first open
+Use Spec Slices 0.6.9 to inspect the current project and the first open
 unit now. Prepare missing verification plans using the acceptance criteria.
 Follow the constitution, specification and plan. Implement one unit at a
 time, run its checks, resolve failures and record evidence. Complete each
@@ -82,14 +82,14 @@ read the queue again and start the next unit. Continue sequentially until
 all tasks are complete or a blocker requires human action.
 ```
 
-The 0.6.8 Pi adapter can compact the session and retry the same unit once when
+The 0.6.9 Pi adapter can compact the session and retry the same unit once when
 a structured resume runs out of context. For other stops,
 [resume from evidence](docs/pi-workflow.md#resume-after-a-stop).
 The scheduler command `/slice-run` requests a single increment.
 
 ## Which command should I use?
 
-The following table describes 0.6.8. The `/speckit.*` commands require the
+The following table describes 0.6.9. The `/speckit.*` commands require the
 project's Spec Kit integration. The Pi adapter supplies `/slice-verify`
 and `/slice-run`.
 
@@ -105,9 +105,21 @@ and `/slice-run`.
 | Prepare for a tool that parses whole Markdown files | `/speckit.spec-slices.restore` | Reassembles the managed documents offline, preserving edits |
 
 These commands describe the requests made by the Pi prompts. Plain CLI task selectors read the queue.
-In 0.6.8, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
+In 0.6.9, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
 on the selected unit. To inspect a task without asking an agent to implement
 it, use the terminal commands in the [example](#before-and-after-one-task).
+
+### Typed unit evidence in the stable release
+
+Spec Slices 0.6.9 enables typed verification for a unit when its approved
+check declares a criterion and required JUnit cases. Configure the check to
+write a fresh report to `SPEC_SLICES_GATE_JUNIT`. Manual verification and
+structured resume apply the same assertions to that unit.
+
+For offline auditing, run `--gate-unit UNIT --receipt ID` with the ID from
+the gate result or resume. Revalidation compares the bound inputs and report
+without running the check again. See the [stable evidence gate reference](https://github.com/claytonfraga/spec-slices/blob/v0.6.9/README.md#evaluate-a-typed-evidence-gate-offline)
+for the approved plan, Playwright JUnit example, receipt rules and exit codes.
 
 ## Focused work and persistent checkpoints
 
@@ -115,7 +127,7 @@ it, use the terminal commands in the [example](#before-and-after-one-task).
 Use `pi install npm:@claytonfraga/spec-slices@0.8.0` and the
 [matching Spec Kit ZIP](https://github.com/claytonfraga/spec-slices/releases/download/v0.8.0/spec-slices-0.8.0.zip)
 for this workflow. Use one adapter at a time. For stable structured
-verification, follow the [0.6.8 guide](docs/pi-workflow.md).
+verification, follow the [0.6.9 guide](docs/pi-workflow.md).
 
 A task is a Markdown checkbox. A unit is one check inside that task. A checkpoint
 records what was checked and which files supported that decision. Closing a
@@ -331,7 +343,7 @@ evidence. A lookup can miss an exception that uses different wording.
 
 ### Install by name from the publisher's catalog
 
-The [Spec Slices catalog](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.8/catalog.json)
+The [Spec Slices catalog](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.9/catalog.json)
 contains one pinned release and the SHA-256 digest of its ZIP. Use this
 alternative to direct installation if you want Spec Kit to find the
 extension by name. Review the catalog and archive first. Registering
@@ -339,23 +351,23 @@ this URL as an installation source trusts its publisher for this project.
 Keep the community catalog discovery-only.
 
 ```sh
-specify extension catalog add https://github.com/claytonfraga/spec-slices/releases/download/v0.6.8/catalog.json --name spec-slices --priority 1 --install-allowed
+specify extension catalog add https://github.com/claytonfraga/spec-slices/releases/download/v0.6.9/catalog.json --name spec-slices --priority 1 --install-allowed
 specify extension search spec-slices
 specify extension add spec-slices
 ```
 
 Check that the search result identifies the expected publisher and version.
 The catalog URL is version-specific. Future releases require a new URL.
-The [npm package](https://www.npmjs.com/package/@claytonfraga/spec-slices/v/0.6.8)
+The [npm package](https://www.npmjs.com/package/@claytonfraga/spec-slices/v/0.6.9)
 uses the same slicing engine.
 
 ### Install directly from the release archive
 
 For the stable npm line, use the matching extension and follow the
-[stable guide](https://github.com/claytonfraga/spec-slices/blob/v0.6.8/README.md#install-with-spec-kit).
+[stable guide](https://github.com/claytonfraga/spec-slices/blob/v0.6.9/README.md#install-with-spec-kit).
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.8/spec-slices-0.6.8.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.9/spec-slices-0.6.9.zip
 ```
 
 ### Installing the separate 0.8.0 line
