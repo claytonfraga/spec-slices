@@ -166,19 +166,18 @@ class Workspace(unittest.TestCase):
 
 
 class Discovery(unittest.TestCase):
-    def test_fallback_only_on_refusal(self):
-        from urllib.error import URLError
+    def test_no_automatic_port_probing(self):
         from scripts.slices import discover
-        with patch("scripts.slices.endpoint", side_effect=[
-                URLError(ConnectionRefusedError()), ("fixture", 2048, len)]) as probe:
-            self.assertEqual(discover(None, None)[0], "http://127.0.0.1:18080")
-            self.assertEqual(probe.call_count, 2)
+        with patch("scripts.slices.endpoint") as probe:
+            with self.assertRaisesRegex(ValueError, "explicit endpoint"):
+                discover(None, None)
+            probe.assert_not_called()
 
     def test_ambiguous_server_stops_discovery(self):
         from scripts.slices import discover
         with patch("scripts.slices.endpoint", side_effect=ValueError("Ambiguous")) as probe:
             with self.assertRaises(ValueError):
-                discover(None, None)
+                discover("http://localhost:9000", None)
             probe.assert_called_once()
 
     def test_explicit_url_disables_fallback(self):

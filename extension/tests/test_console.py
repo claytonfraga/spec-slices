@@ -66,7 +66,7 @@ class ConsoleTests(unittest.TestCase):
         source.write_bytes(original)
         self.expected = f"--- {self.path} [0:{len(original)}] ---\n".encode() + original
         self.env = {k: v for k, v in os.environ.items()
-                    if not k.startswith("SPEC_SLICES_") and k != "SPECIFY_FEATURE"}
+                    if not k.startswith(("SPEC_SLICES_", "CODEX_")) and k != "SPECIFY_FEATURE"}
         self.env["SPEC_SLICES_URL"] = f"http://127.0.0.1:{self.server.server_port}"
         self.env["PYTHONDONTWRITEBYTECODE"] = "1"
 

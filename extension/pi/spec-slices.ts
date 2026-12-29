@@ -159,7 +159,7 @@ export default function (pi: ExtensionAPI) {
           !base.search && !base.hash && /^\/(v1\/?)?$/.test(base.pathname)) {
         url = base.origin
       }
-    } catch { /* Python will refuse an unsupported active provider. */ }
+    } catch { /* Use the session budget without a local tokenizer endpoint. */ }
     const compaction = pi.getSettings?.()?.compaction
     const reserve = compaction?.modelOverrides?.[model.provider + "/" + model.id]?.reserveTokens
       ?? compaction?.reserveTokens
