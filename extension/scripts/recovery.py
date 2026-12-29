@@ -8,9 +8,9 @@ import subprocess
 from tempfile import NamedTemporaryFile
 
 if __package__:
-    from . import verification
+    from . import gate, verification
 else:
-    import verification
+    import gate, verification
 
 EXIT_PRESSURE = 75
 
@@ -61,6 +61,9 @@ class Recovery:
             "session": args.context_session,
             "policy": args.policy,
         }
+        criteria = gate.bindings((config or {}).get("units", {}).get(args.after, []))
+        if criteria:
+            self.identity["criteria"] = criteria
         self.attempt = digest(self.identity)
         self.feature = feature
         self.path = verification.state_directory(feature, create=False) / ("context-" + self.attempt + ".json")
@@ -133,6 +136,7 @@ class Recovery:
         self._save("interrupted", context=resolved)
         return False
 
-    def finish(self, passed):
+    def finish(self, passed, receipt_id=None):
         if self.record is not None:
-            self._save("passed" if passed else "verification_failed")
+            fields = {"receipt_id": receipt_id} if passed and receipt_id else {}
+            self._save("passed" if passed else "verification_failed", **fields)

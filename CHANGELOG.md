@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.9
+
+- Bind opt-in unit checks to an exact criterion and freshly produced JUnit case results.
+- Expose a versioned offline gate decision and validate its local receipt without rerunning commands.
+- Preserve legacy unit checks and automatic context recovery. Typed checks also apply during manual verification and resume.
+- Compare evidence decisions against 0.6.8 in CI and exercise the gate during real Pi recovery with a local model fixture.
+
 ## 0.6.8
 
 - Treat context pressure during a unit resume as a recoverable state with a dedicated exit status, a saved attempt and budget diagnostics (#20).

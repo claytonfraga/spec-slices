@@ -10,9 +10,9 @@ from tempfile import NamedTemporaryFile, mkdtemp
 from time import monotonic
 
 if __package__:
-    from . import layout, units, profiles
+    from . import gate, layout, units, profiles
 else:
-    import layout, units, profiles
+    import gate, layout, units, profiles
 
 UNIT = re.compile(r"(?:S[0-9]+|T[0-9]+[A-Za-z]*(?:-[A-Za-z0-9]+)*)(?:\.[1-9][0-9]*)?")
 MAX_SECONDS = 300
@@ -44,7 +44,7 @@ def plan(folder):
         names = set()
         budget = 0
         for command in commands:
-            if not isinstance(command, dict) or set(command) - {"id", "argv", "timeout", "cwd", "inputs"}:
+            if not isinstance(command, dict) or set(command) - {"id", "argv", "timeout", "cwd", "inputs", "criterion", "junit"}:
                 raise ValueError(f"Invalid check fields for {unit}")
             name, argv = command.get("id"), command.get("argv")
             timeout, cwd = command.get("timeout", 30), command.get("cwd", ".")
@@ -60,6 +60,7 @@ def plan(folder):
                 raise ValueError(f"Invalid declared check inputs for {unit}")
             for input_name in inputs:
                 _directory(input_name)
+            gate.validate(command)
             names.add(name)
             budget += timeout
         if budget > MAX_SECONDS:
@@ -78,12 +79,13 @@ def _cancel(_number, _frame):
     raise KeyboardInterrupt
 
 
-def _execute(command, log):
+def _execute(command, log, junit=None):
     cwd = _directory(command.get("cwd", "."))
+    env = None if junit is None else dict(os.environ, **{gate.JUNIT_ENV: str(junit)})
     with log.open("xb") as stream:
         try:
             process = subprocess.Popen(command["argv"], cwd=cwd, stdin=subprocess.DEVNULL,
-                                       stdout=stream, stderr=subprocess.STDOUT,
+                                       stdout=stream, stderr=subprocess.STDOUT, env=env,
                                        start_new_session=os.name == "posix")
         except OSError as exc:
             stream.write(str(exc).encode(errors="replace"))
@@ -164,37 +166,46 @@ def snapshot(args, api, review, feature, config, unit, selected, evidence=None):
                 for block in iter(lambda: stream.read(1024 * 1024), b""):
                     digest.update(block)
                 hashes[name] = digest.hexdigest()
-        return revision or None, plan(feature), units.select(args, api, review), hashes
+        criterion = gate.bindings(config["units"][unit])
+        approval = approved(feature)
+        return revision or None, plan(feature), units.select(args, api, review), hashes, criterion, approval
 
     before = read()
-    if before[1:3] != (config, selected):
+    if before[1:3] != (config, selected) or before[5] != config["sha256"]:
         raise ValueError("Work order or verification plan changed, retry")
     return before, read
 
 
 def run(config, unit, feature, before, snapshot):
     folder = Path(mkdtemp(prefix="verify-", dir=state_directory(feature, create=True)))
+    commands = config["units"][unit]
+    strict = gate.typed(commands)
     steps = []
     status = "passed"
     # Pi can send SIGTERM when a verification is cancelled.
     previous = signal.signal(signal.SIGTERM, _cancel)
     try:
-        for command in config["units"][unit]:
+        for command in commands:
             if status != "passed":
                 steps.append({"id": command["id"], "status": "not_run"})
                 continue
             log = folder / (command["id"] + ".log")
             start = monotonic()
-            status, code = _execute(command, log)
+            junit = folder / (command["id"] + ".junit.xml") if "junit" in command else None
+            status, code = _execute(command, log, junit)
             with log.open("rb") as stream:
                 stream.seek(max(0, log.stat().st_size - 32768))
                 tail = stream.read().decode(errors="replace")
             pattern = (r"Tests run: \d+, Failures: \d+, Errors: \d+, Skipped: \d+"
                        r"|BUILD (?:SUCCESS|FAILURE)|\b\d+ (?:passed|failed|skipped|errors?)\b")
             summary = list(dict.fromkeys(re.findall(pattern, tail)))[-8:]
-            steps.append(dict(id=command["id"], status=status, exit_code=code,
-                              seconds=round(monotonic() - start, 3), log=str(log),
-                              test_summary=summary))
+            step = dict(id=command["id"], status=status, exit_code=code,
+                        seconds=round(monotonic() - start, 3), log=str(log), test_summary=summary)
+            if junit is not None and status == "passed":
+                evidence = gate.evaluate_junit(junit, command["junit"])
+                status = step["status"] = evidence["status"]
+                step["evidence"] = evidence
+            steps.append(step)
     finally:
         signal.signal(signal.SIGTERM, previous)
     try:
@@ -203,11 +214,76 @@ def run(config, unit, feature, before, snapshot):
         unchanged = False
     if not unchanged:
         status = "changed_inputs"
+    elif strict and status == "passed":
+        for command, step in zip(commands, steps):
+            if "junit" in command and gate.evaluate_junit(
+                    folder / (command["id"] + ".junit.xml"), command["junit"]) != step["evidence"]:
+                status = "stale"
+                break
     result = dict(unit=unit, status=status, executed=sum("exit_code" in step for step in steps),
                   plan_sha256=config["sha256"], revision=before[0], checks=steps,
                   report=str(folder / "result.json"))
-    (folder / "result.json").write_text(json.dumps(result, ensure_ascii=False) + "\n", encoding="utf-8")
+    if strict:
+        result.update(schema=gate.SCHEMA, receipt_id=folder.name,
+                      binding=gate.bound_state(unit, before), reused=False)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=folder, delete=False) as stream:
+        temporary = Path(stream.name)
+        json.dump(result, stream, ensure_ascii=False)
+        stream.write("\n")
+    try:
+        temporary.replace(folder / "result.json")
+    finally:
+        temporary.unlink(missing_ok=True)
     return result
+
+
+def _bound_checks(args, api, review, feature, config, key):
+    args.task = key
+    selected = units.select(args, api, review)
+    steps = selected[3]
+    _, dot, index = key.partition(".")
+    if (dot and int(index) > len(steps)) or (not dot and steps):
+        raise ValueError("Expected an existing unit ID or an unsplit task ID")
+    return snapshot(args, api, review, feature, config, key, selected)
+
+
+def _gate(args, api, review):
+    key = args.gate_unit
+    feature = review.scope(args.feature)
+    if feature is None:
+        return gate.result(key, "invalid_plan", reason="missing_feature")
+    config = plan(feature)
+    commands = config["units"].get(key) if config else None
+    if not commands or not gate.typed(commands):
+        return gate.result(key, "incomplete", reason="missing_typed_checks")
+    if config["sha256"] != approved(feature):
+        return gate.result(key, "stale" if args.receipt is not None else "unapproved_plan",
+                           reason="verification_plan_needs_approval")
+    try:
+        before, read = _bound_checks(args, api, review, feature, config, key)
+    except (OSError, ValueError) as error:
+        return gate.result(key, "stale" if args.receipt is not None else "incomplete",
+                           reason="verification_binding_unavailable", detail=str(error))
+    if args.receipt is not None:
+        outcome = gate.reuse(state_directory(feature, create=False), args.receipt,
+                             gate.bound_state(key, before), commands)
+        if outcome["status"] == "passed":
+            try:
+                unchanged = read() == before
+            except (OSError, ValueError):
+                unchanged = False
+            if not unchanged:
+                return gate.result(key, "stale", reason="changed_during_receipt_check")
+            outcome["current_revision"] = before[0]
+        return outcome
+    return run(config, key, feature, before, read)
+
+
+def evaluate_gate(args, api, review):
+    try:
+        return _gate(args, api, review)
+    except (ValueError, KeyError, OSError) as error:
+        return gate.result(args.gate_unit, "invalid_plan", detail=str(error))
 
 
 def manual(args, api, review):
@@ -228,16 +304,14 @@ def manual(args, api, review):
     key = args.verify_unit
     if key not in config["units"]:
         raise ValueError(f"No configured checks for {key}")
-    args.task = key
-    selected = units.select(args, api, review)
-    steps = selected[3]
-    _, dot, index = key.partition(".")
-    if (dot and int(index) > len(steps)) or (not dot and steps):
-        raise ValueError("Expected an existing unit ID or an unsplit task ID")
-    return run(config, key, feature, *snapshot(args, api, review, feature, config, key, selected))
+    try:
+        before, read = _bound_checks(args, api, review, feature, config, key)
+    except gate.CriterionMismatch as error:
+        return gate.result(key, "incomplete", reason="criterion_mismatch", detail=str(error))
+    return run(config, key, feature, before, read)
 
 
-def automatic(args, api, review, selected):
+def automatic(args, api, review, selected, *, reused=False, receipt_id=None):
     feature = selected[0]
     config = plan(feature)
     previous = approved(feature)
@@ -248,7 +322,16 @@ def automatic(args, api, review, selected):
     key = args.after
     if key in config["units"] or previous is not None:
         require_approval(config, feature)
-    if key in config["units"]:
-        return run(config, key, feature, *snapshot(
-            args, api, review, feature, config, key, selected, args.evidence))
-    return None
+    commands = config["units"].get(key)
+    if commands is None or (reused and not gate.typed(commands)):
+        return None
+    try:
+        before, read = snapshot(args, api, review, feature, config, key, selected, args.evidence)
+    except gate.CriterionMismatch as error:
+        return gate.result(key, "incomplete", reason="criterion_mismatch", detail=str(error))
+    if reused:
+        if not receipt_id:
+            return gate.result(key, "invalid_receipt", reason="missing_typed_recovery_receipt")
+        return gate.reuse(state_directory(feature, create=False), receipt_id,
+                          gate.bound_state(key, before), commands)
+    return run(config, key, feature, before, read)

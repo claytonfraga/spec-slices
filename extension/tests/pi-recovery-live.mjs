@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url"
 import { createInterface } from "node:readline"
 
 const fallback = process.argv.includes("--fallback")
+const typed = process.argv.includes("--typed")
 const root = mkdtempSync(join(tmpdir(), "spec-slices-recovery-pi-"))
 const agent = join(root, "agent")
 const feature = join(root, "specs", "001-fixture")
@@ -99,9 +100,27 @@ try {
   writeFileSync(join(feature, "task-units.json"), JSON.stringify({ T045: Array.from({ length: 8 }, (_, i) =>
     ["Scenario " + (i + 1), "Verify browser matrix"]) }))
   for (let unit of [3, 4]) writeFileSync(join(root, "proof" + unit + ".txt"), "Four browser checks passed\n")
-  writeFileSync(join(feature, "unit-checks.json"), JSON.stringify(Object.fromEntries([3, 4].map(unit =>
-    ["T045." + unit, [{ id: "matrix", argv: ["python3", "-c",
-      "with open('checks-ran', 'a') as f: f.write('" + unit + "')"] }]]))))
+  const criterion = "- FR-045: The required fixture scenario passes."
+  writeFileSync(join(feature, "spec.md"), "# Specification\n\n" + criterion + "\n")
+  const report = '<testsuite><testcase classname="Browser" name="required"/></testsuite>'
+  const producer = [
+    "import os, sys",
+    "from pathlib import Path",
+    "with Path('checks-ran').open('a') as log: log.write(sys.argv[1])",
+    "if 'SPEC_SLICES_GATE_JUNIT' in os.environ:",
+    "    Path(os.environ['SPEC_SLICES_GATE_JUNIT']).write_text(" + JSON.stringify(report) + ")",
+  ].join("\n")
+  writeFileSync(join(root, "fixture.py"), producer)
+  const checks = Object.fromEntries([3, 4].map(unit => {
+    const check = { id: "matrix", argv: ["python3", "fixture.py", String(unit)] }
+    if (typed) Object.assign(check, {
+      inputs: ["fixture.py"],
+      criterion: { id: "FR-045", source: "specs/001-fixture/spec.md", text: criterion },
+      junit: { min_passed: 1, required_cases: ["Browser#required"] },
+    })
+    return ["T045." + unit, [check]]
+  }))
+  writeFileSync(join(feature, "unit-checks.json"), JSON.stringify(checks))
   const env = { ...process.env, PI_CODING_AGENT_DIR: agent, XDG_STATE_HOME: join(root, "state") }
   for (const key of Object.keys(env)) if (key.startsWith("SPEC_SLICES_")) delete env[key]
   const offline = (...args) => {
@@ -147,6 +166,14 @@ try {
     assert.ok(notices.some(notice => notice.includes("awaiting_context_recovery") && notice.includes("63595")))
     assert.ok(notices.some(notice => notice.includes("context_recovered")))
     assert.equal(readFileSync(join(root, "checks-ran"), "utf8"), "34")
+    if (typed) {
+      const receipt = offline("--gate-unit", "T045.4")
+      assert.equal(receipt.schema, "spec-slices/gate-receipt/v1")
+      assert.equal(receipt.status, "passed")
+      const reused = offline("--gate-unit", "T045.4", "--receipt", receipt.receipt_id)
+      assert.equal(reused.executed, 0)
+      assert.equal(readFileSync(join(root, "checks-ran"), "utf8"), "344")
+    }
     const trigger = fallback ? "the idle adapter's request" : "the native threshold"
     console.log("Real Pi compacted at " + trigger + ", resumed T045.3 and advanced via T045.4 to T045.5.")
   } finally {
