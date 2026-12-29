@@ -141,7 +141,9 @@ def apply(args):
     if not args.portable and not args.refresh and output is None:
         raise ValueError("Missing Pi output limit")
     args.harness_floor = max((output or 0) + args.policy["safety_margin_tokens"], reserve)
-    if args.used is None:
-        args.used = used
+    if args.used is not None and args.used < 0:
+        raise ValueError("Invalid usage")
+    if used is not None:
+        args.used = max(used, args.used or 0)
     if args.portable:
         args.tokenizer, args.count = session.counter()

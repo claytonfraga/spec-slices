@@ -127,3 +127,12 @@ class SessionBudget(unittest.TestCase):
         os.environ["SPEC_SLICES_PI"] = json.dumps(dict(pi, parentCodex=None))
         self.assertEqual(json.loads(self.invoke("--budget"))["model"], "active")
         slices.endpoint.assert_not_called()
+
+    def test_mixed_usage_cannot_understate_occupancy(self):
+        os.environ["SPEC_SLICES_USED"] = "0"
+        self.assertEqual(json.loads(self.invoke("--budget"))["used_tokens"], 1100)
+        self.assertEqual(json.loads(self.invoke("--budget", "--used", 1200))["used_tokens"], 1200)
+        os.environ["SPEC_SLICES_PI"] = json.dumps(
+            dict(model="busy", window=16384, used=16000, output=512, url=""))
+        self.invoke("--budget", "--used", 0, reject=True)
+        slices.endpoint.assert_not_called()

@@ -374,7 +374,8 @@ supply this same object without adding provider-specific code. A shell
 without an adapter can pass `--model ID --window N --used N`.
 
 Only `model` and `window` are required. Omit unknown usage to keep available
-context unknown. The larger of the host reserve and output plus safety margin
+context unknown. An explicit usage figure can raise the measured occupancy.
+The larger of the host reserve and output plus safety margin
 sets a floor. Live Pi and Codex sessions take precedence over generic snapshots.
 Pi records its inherited Codex thread so a nested session can select its own
 model. The active session takes precedence over static settings, `--url` and `SPEC_SLICES_URL`. For local llama.cpp models
