@@ -9,12 +9,12 @@ import re
 def codex():
     thread = os.getenv("CODEX_THREAD_ID") or os.getenv("CODEX_SESSION_ID", "")
     if not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", thread):
-        raise ValueError("Missing or invalid Codex thread ID. Supply SPEC_SLICES_CONTEXT")
+        raise ValueError("Missing or invalid Codex thread ID")
     root = Path(os.getenv("CODEX_HOME") or Path.home() / ".codex") / "sessions"
     paths = list(root.glob(f"*/*/*/rollout-*-{thread}.jsonl"))
     if len(paths) != 1 or not paths[0].resolve().is_relative_to(root.resolve()) or paths[0].is_symlink():
-        raise ValueError("Expected one active Codex rollout. Supply SPEC_SLICES_CONTEXT")
-    model = info = None
+        raise ValueError("Expected one active Codex rollout")
+    model = info = effort = None
     with paths[0].open("rb") as stream:
         for raw in stream:
             if not raw.endswith(b"\n"):
@@ -30,14 +30,15 @@ def codex():
                 if payload.get("model") != model:
                     info = None
                 model = payload.get("model")
+                effort = payload.get("effort")
             elif kind == "compacted":
                 info = None
             elif kind == "event_msg" and payload.get("type") == "token_count":
                 info = payload.get("info")
     usage = info.get("last_token_usage") if isinstance(info, dict) else None
     if not isinstance(usage, dict) or usage.get("total_tokens") is None:
-        raise ValueError("No current Codex token measurement. Supply SPEC_SLICES_CONTEXT")
-    return dict(harness="Codex", model=model, window=info.get("model_context_window"),
+        raise ValueError("No current Codex token measurement")
+    return dict(harness="Codex", model=model, effort=effort, window=info.get("model_context_window"),
                 used=info["last_token_usage"]["total_tokens"])
 
 
@@ -49,7 +50,7 @@ def snapshot():
             raise ValueError("Supply one host context source and use an absolute path")
         raw = Path(path).read_bytes()
     info = json.loads(raw)
-    fields = {"model", "window", "used", "output", "reserve", "harness", "tokenizer_url"}
+    fields = {"model", "window", "used", "output", "reserve", "harness", "tokenizer_url", "effort"}
     if not isinstance(info, dict) or set(info) - fields:
         raise ValueError("Invalid SPEC_SLICES_CONTEXT")
     return info

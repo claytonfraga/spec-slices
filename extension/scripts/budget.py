@@ -92,6 +92,8 @@ def resolve(args, capacity, previous=None):
                 limiting_factor=factor, harness_reserve=args.harness_floor)
     if getattr(args, "portable", False):
         result.update(server_slot_ctx=None, harness=args.origin, model=args.model, tokenizer=args.tokenizer)
+    if getattr(args, "effort", None):
+        result["reasoning_effort"] = args.effort
     return result
 
 

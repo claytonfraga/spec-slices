@@ -166,6 +166,7 @@ export default function (pi: ExtensionAPI) {
     const used = ctx.getContextUsage?.()?.tokens
     process.env.SPEC_SLICES_PI = JSON.stringify({
       model: model.id, provider: model.provider, url,
+      parentCodex: process.env.CODEX_THREAD_ID || process.env.CODEX_SESSION_ID || null,
       window: model.contextWindow, output: model.maxTokens,
       reserve: reserve != null && Number.isSafeInteger(reserve) && reserve >= 0 ? reserve : undefined,
       used: used != null && Number.isSafeInteger(used) && used >= 0 ? used : null,

@@ -75,13 +75,19 @@ def apply(args):
     args.portable = False
     args.tokenizer = "llama-server"
     args.refresh = None
+    args.effort = None
     target = options.get("harness")
-    if "SPEC_SLICES_CONTEXT" in os.environ or "SPEC_SLICES_CONTEXT_FILE" in os.environ:
-        args.refresh = session.snapshot
-    elif active:
-        info = json.loads(active)
-    elif os.getenv("CODEX_THREAD_ID") or os.getenv("CODEX_SESSION_ID"):
+    codex_id = os.getenv("CODEX_THREAD_ID") or os.getenv("CODEX_SESSION_ID")
+    pi = json.loads(active) if active else None
+    if active and not isinstance(pi, dict):
+        raise ValueError("Invalid Pi session")
+    # A nested Codex gets a new thread ID. Pi records the parent it inherited.
+    if active and (not codex_id or pi.get("parentCodex", codex_id) == codex_id):
+        info = pi
+    elif codex_id:
         args.refresh = session.codex
+    elif "SPEC_SLICES_CONTEXT" in os.environ or "SPEC_SLICES_CONTEXT_FILE" in os.environ:
+        args.refresh = session.snapshot
     elif target == "pi":
         info = configured()
     elif target == "codex":
@@ -117,6 +123,9 @@ def apply(args):
             args.portable = True
         else:
             args.url = local_url(url)
+    args.effort = info.get("effort")
+    if args.effort is not None and not isinstance(args.effort, str):
+        raise ValueError("Invalid reasoning effort")
     model = info.get("model")
     if not isinstance(model, str) or not model.strip() or (args.model and args.model != model):
         raise ValueError("Missing or mismatched harness model")
