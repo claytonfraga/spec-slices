@@ -1,4 +1,5 @@
 """Bounded work orders derived from complete top-level Markdown task items."""
+from copy import copy
 import json
 from pathlib import Path
 import re
@@ -138,8 +139,7 @@ def select(args, api, review):
     return folder, raw, packet, steps
 
 
-def emit(args, api, review, count, resolved, validate):
-    selected = select(args, api, review)
+def prepare(args, api, selected):
     _, _, original, steps = selected
     packet = dict(original)
     task = packet["task"]
@@ -153,26 +153,79 @@ def emit(args, api, review, count, resolved, validate):
         packet.update(unit=f"{task}.{number}", action=action, check=check, units=len(steps))
     else:
         packet["units"] = {f"{task}.{i}": action for i, (action, _) in enumerate(steps, 1)}
-    limit = resolved["slice_budget"]
+    return packet
+
+
+def emit(args, api, review, count, initial, validate, progress):
+    if __package__:
+        from . import budget, recovery, verification
+    else:
+        import budget, recovery, verification
+    selected = select(args, api, review)
+    packet = prepare(args, api, selected)
+    pending = recovery.Recovery(args, api, selected, packet, initial[0]) if args.task == "resume" else None
+
+    def wait(context):
+        notice = pending.wait(context)
+        print(json.dumps(notice, ensure_ascii=False), file=sys.stderr)
+        raise SystemExit(recovery.EXIT_PRESSURE)
+
+    try:
+        resolved = budget.report(args, initial[1], progress)
+    except budget.ContextPressure as error:
+        context = error.context
+        available_when_empty = context["effective_ctx"] - context["reserve_budget"] - 1
+        if (pending is not None and context["used_tokens"] is not None and
+                available_when_empty >= context["minimum"]):
+            wait(context)
+        raise
+    original_packet = dict(packet)
     if resolved["mode"] == "percent":
         packet["budget"] = resolved
     output = json.dumps(packet, ensure_ascii=False) + "\n"
-    if count(output.encode()) > limit:
+    size = count(output.encode())
+    if size > resolved["slice_budget"]:
+        if pending is not None and resolved["used_tokens"] is not None:
+            # Compaction only helps when the packet fits the intrinsic limit.
+            empty = copy(args)
+            empty.used = 0
+            if size <= budget.resolve(empty, initial[1])["slice_budget"]:
+                wait(dict(resolved, packet_tokens=size))
         raise ValueError("Task exceeds budget. Select a single unit or adjust --limit")
     validate()
     if select(args, api, review) != selected:
         raise ValueError("Task changed, retry")
-    if args.after:
-        if __package__:
-            from . import verification
-        else:
-            import verification
+    def unchanged():
+        selected_now = select(args, api, review)
+        if selected_now != selected:
+            return False
+        try:
+            current = recovery.Recovery(args, api, selected_now, original_packet, initial[0])
+        except (OSError, ValueError):
+            return False
+        return current.identity == pending.identity
+
+    if pending and not unchanged():
+        raise ValueError("The resume evidence, revision or verification inputs changed during budget validation")
+    if pending and pending.record and resolved["used_tokens"] is None:
+        wait(resolved)
+    reused = pending.prepare(resolved) if pending else False
+    if args.after and not reused:
         result = verification.automatic(args, api, review, selected)
         if result is not None:
             if result["status"] != "passed":
+                pending.finish(False)
                 print(json.dumps(result, ensure_ascii=False))
                 raise SystemExit(1)
-            # Keep the work order's context budget intact. The complete receipt
-            # is available independently of the stdout packet.
             print("Spec Slices | Verification passed | " + result["report"], file=sys.stderr)
+    if pending:
+        if not unchanged():
+            pending.finish(False)
+            raise ValueError("The resume evidence, revision or verification inputs changed during the operation")
+        pending.finish(True)
+        if pending.record:
+            # The work order stays within the budget. Adapters read this
+            # separately before interpreting the next unit.
+            print(json.dumps(dict(status="context_recovered", attempt=pending.attempt,
+                                  verification_reused=reused)), file=sys.stderr)
     print(output, end="")

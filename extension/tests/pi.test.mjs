@@ -280,3 +280,112 @@ test("budget warns on CLI failures and ignores incomplete output", async t => {
   }
   assert.equal(JSON.parse(process.env.SPEC_SLICES_PI).used, null)
 })
+
+function recoveryHost(t, settings = {}) {
+  isolateEnvironment(t)
+  let tool
+  const hooks = {}, calls = [], messages = [], attempt = "a".repeat(64)
+  const ctx = {
+    cwd: process.cwd(), model: { ...model, contextWindow: 98304, maxTokens: 32768 },
+    isIdle: () => true, isProjectTrusted: () => true,
+    getContextUsage: () => ({ tokens: ctx.used }),
+    sessionManager: { getSessionId: () => ctx.session },
+    session: "s1", used: 63595,
+  }
+  if (settings.manual !== false) ctx.compact = cb => { ctx.compactRequest = cb }
+  install({
+    on(name, cb) { hooks[name] = cb },
+    registerCommand() {},
+    registerTool(definition) { tool = definition },
+    sendMessage(message, options) { messages.push({ message, options }) },
+    async exec(command, args) {
+      calls.push({ command, args })
+      if (args.includes("--retry-context") && ctx.used !== 63595) {
+        assert.ok(ctx.used !== null)
+        return { code: 0, stderr: "", stdout: '{"unit":"T045.5"}' }
+      }
+      if (settings.terminalError) return { code: 1, stderr: "Invalid evidence", stdout: "" }
+      return { code: 75, stderr: JSON.stringify({ status: "awaiting_context_recovery", attempt }), stdout: "" }
+    },
+  })
+  const input = { after: "T045.4", evidence: "evidence.md" }
+  const call = (params = input) => tool.execute("tool-1", params, undefined, undefined, ctx)
+  const compacted = (why = "threshold") => hooks.session_compact({ reason: why }, ctx)
+  const beforeSettle = () => hooks.agent_before_settle({ context: { canContinue: true }, entries: [] }, ctx)
+  const settle = (aborted = false) => hooks.agent_settled({ aborted }, ctx)
+  return { ctx, calls, messages, attempt, tool, call, compacted, beforeSettle, settle }
+}
+
+test("Pi resumes T045.4 after native compaction and sends T045.5 to the model", async t => {
+  const host = recoveryHost(t)
+  const blocked = await host.call()
+  assert.match(blocked.content[0].text, /awaiting_context_recovery/)
+  assert.equal(host.calls.length, 1)
+  host.ctx.used = null
+  host.compacted()
+  assert.equal(await host.beforeSettle(), undefined)
+  assert.equal(host.calls.length, 1)
+  host.ctx.used = 26599
+  const continued = await host.beforeSettle()
+  assert.ok(continued.continue)
+  assert.match(continued.entries[0].content, /context_recovered.*threshold/)
+  assert.match(continued.entries[0].content, /T045.5/)
+  assert.equal(host.calls.length, 2)
+  assert.equal(host.calls[1].command, "python3")
+  const retry = host.calls[1].args
+  assert.deepEqual(retry.slice(retry.indexOf("--after"), retry.indexOf("--after") + 4),
+    ["--after", "T045.4", "--evidence", "evidence.md"])
+  assert.deepEqual(retry.slice(-2), ["--retry-context", host.attempt])
+  assert.equal(await host.beforeSettle(), undefined)
+  assert.equal(host.calls.length, 2)
+})
+
+test("Pi requests unavailable native compaction at settlement only, then measures again", async t => {
+  const host = recoveryHost(t)
+  await host.call()
+  assert.equal(host.ctx.compactRequest, undefined)
+  host.settle()
+  assert.ok(host.ctx.compactRequest)
+  const options = host.ctx.compactRequest
+  host.ctx.used = null
+  host.compacted("manual")
+  options.onComplete()
+  assert.equal(host.calls.length, 1)
+  assert.ok(host.messages[0].options.triggerTurn)
+  assert.match(host.messages[0].message.content, /awaiting_fresh_usage.*manual/)
+  host.ctx.used = 18972
+  const completed = await host.call()
+  assert.match(completed.content[0].text, /context_recovered.*manual/)
+  assert.match(completed.content[0].text, /T045.5/)
+})
+
+test("Pi does not resume an aborted or replaced session", async t => {
+  for (const type of ["abort", "replacement"]) {
+    const host = recoveryHost(t)
+    await host.call()
+    if (type === "replacement") host.ctx.session = "s2"
+    host.settle(type === "abort")
+    assert.equal(host.ctx.compactRequest, undefined)
+    assert.equal(host.calls.length, 1)
+  }
+})
+
+test("Pi bounds insufficient recovery and exposes unsupported compaction and terminal errors", async t => {
+  const host = recoveryHost(t)
+  await host.call()
+  host.compacted()
+  const stopped = await host.beforeSettle()
+  assert.equal(stopped.continue, false)
+  assert.match(stopped.entries[0].content, /context_recovery_stopped/)
+  await host.call()
+  host.settle()
+  assert.equal(host.ctx.compactRequest, undefined)
+  const noAPI = recoveryHost(t, { manual: false })
+  await noAPI.call()
+  noAPI.settle()
+  assert.match(noAPI.messages[0].message.content, /context_recovery_unavailable/)
+  const failure = recoveryHost(t, { terminalError: true })
+  await assert.rejects(failure.call(), /Invalid evidence/)
+  failure.settle()
+  assert.equal(failure.ctx.compactRequest, undefined)
+})

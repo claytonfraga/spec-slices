@@ -298,7 +298,14 @@ def execute():
                         help="set an upper bound on tokens per page")
     parser.add_argument("--review-id",
                         help="use the ID returned by --review")
+    parser.add_argument("--context-session", help="opaque host identity for a recoverable --task resume")
+    parser.add_argument("--retry-context", metavar="ATTEMPT",
+                        help="retry a saved --task resume with current context usage")
     args = parser.parse_args()
+    if args.context_session is not None or args.retry_context is not None:
+        if args.task != "resume" or (args.context_session is not None and
+                                    not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", args.context_session)):
+            parser.error("Context recovery options require --task resume and a valid context session")
     if args.explain and not args.budget:
         parser.error("--explain requires --budget")
     if args.budget and args.find is not None:
@@ -424,6 +431,8 @@ def execute():
             import review
         if not args.task:
             return review.run(args, initial, count, validate, sys.modules[__name__], progress)
+    if args.task:
+        return units.emit(args, sys.modules[__name__], review, count, initial, validate, progress)
     resolved = budget.report(args, initial[1], progress)
     limit = resolved["slice_budget"]
     reserve = resolved["reserve_budget"]
@@ -434,8 +443,6 @@ def execute():
                 slot_source="/props.default_generation_settings.n_ctx")
         print(json.dumps(resolved))
         return
-    if args.task:
-        return units.emit(args, sys.modules[__name__], review, count, resolved, validate)
     ceiling = limit
     if args.read is not None:
         overhead = max((count(f"--- {p} [{n}:{n}] ---\n".encode())

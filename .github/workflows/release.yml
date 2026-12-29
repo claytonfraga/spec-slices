@@ -48,6 +48,10 @@ jobs:
           node --test extension/tests/pi.test.mjs
           python3 -B extension/tests/corpus.py
           python3 -B extension/tests/portability.py
+      - name: Verify context recovery in the real Pi lifecycle
+        run: |
+          npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-recovery-live.mjs
+          npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-recovery-live.mjs --fallback
       - name: Build and verify both packages
         run: |
           sh scripts/package.sh
