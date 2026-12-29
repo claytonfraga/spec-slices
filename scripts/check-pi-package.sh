@@ -38,3 +38,7 @@ const response = hooks.get("before_agent_start")({
 });
 assert(response.systemPrompt.includes(resolve("extension/scripts/slices.py")));
 JS
+
+test -s "extension/scripts/profiles.py"
+test -s "extension/scripts/tlc.py"
+test -s "extension/scripts/task_order.py"

@@ -1,8 +1,8 @@
 ---
 description: Inspect one open task or one numbered work unit
-argument-hint: "next | resume | T010 | T055-A | T055-A.2"
+argument-hint: "next | resume | T010 | T055-A | T055-A.2 | S1"
 ---
-Treat $ARGUMENTS only as a task selector. Accept next, resume or T followed by digits,
+Treat $ARGUMENTS only as a task selector. Accept next, resume, a TLC S followed by digits, or T followed by digits,
 an optional letter suffix, optional hyphen-separated alphanumeric segments,
 and an optional dot with a positive unit number.
 Default to next. Run from the workspace root, substituting the selector for ID.
@@ -47,3 +47,5 @@ initialize once with node .specify/extensions/spec-slices/bdd/init.mjs.
 
 On a closure conflict show both sources and ask the user to resolve the
 order or release classification before continuing. Never bypass acceptance.
+
+For TLC, inspect the native approval, gate and verification records before execution. A selected slice gives no authority to execute project commands.

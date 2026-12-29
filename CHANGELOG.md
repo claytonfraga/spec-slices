@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.7
+
+- Add a TLC document reader and explicit feature selection across profiles (#11). Keep native TLC files intact and use the shared context budget, lossless slicing engine and closure checks.
+- Link TLC work items to requirement IDs and explicitly referenced checks without executing native commands.
+
 ## 0.6.6
 
 - Detect impossible queue and acceptance dependencies before publishing indexes or resuming work (#10).

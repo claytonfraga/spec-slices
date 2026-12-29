@@ -162,7 +162,7 @@ def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
     tasks = {}
     labels = {}
     descriptions = {}
-    for task, status, start, end in units.items(raw, MarkdownIt("commonmark").enable("table")):
+    for task, status, start, end in units.items(raw, MarkdownIt("commonmark").enable("table"), path):
         if task in tasks:
             raise ValueError(f"Duplicate task: {task}")
         tasks[task] = status

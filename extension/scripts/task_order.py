@@ -1,16 +1,18 @@
 """Offline preflight of declared prerequisites against the effective Markdown queue."""
+import json
+import re
 from bisect import bisect_right
 from graphlib import CycleError, TopologicalSorter
-import json
 from pathlib import Path
-import re
 
 from markdown_it import MarkdownIt
 
 if __package__:
-    from . import layout, units
+    from . import layout, profiles, units
 else:
-    import layout, units
+    import layout
+    import profiles
+    import units
 
 
 def unique(pairs):
@@ -68,12 +70,12 @@ def inventory(path, raw, records):
     for block in parts or []:
         offsets.append(offsets[-1] + len(block))
     headings = {}
-    lines = raw.decode().splitlines()
+    lines = re.split(r"\r\n?|\n", raw.decode())
     for token in MarkdownIt("commonmark").parse(raw.decode()):
         if token.type == "heading_open" and token.level == 0 and token.tag in ("h1", "h2", "h3"):
             i = token.map[0]
-            match = re.search(r"\b(?:user story|hist[oó]ria de usu[aá]rio|US)\s*(\d+(?:[.-]\d+)*)\b", lines[i], re.I)
-            if match or token.tag != "h3" or re.match(r"^###\s+(phase|fase)\b", lines[i], re.I):
+            match = re.search(r"\b(?:user story|hist[oó]ria de usu[aá]rio|US)\s*(\d+(?:[.-]\d+)*)\b", lines[i], re.IGNORECASE)
+            if match or token.tag != "h3" or re.match(r"^###\s+(phase|fase)\b", lines[i], re.IGNORECASE):
                 headings[i] = "US" + match[1] if match else None
     positions = list(headings)
     locations, stories, states = {}, {}, {}
@@ -89,19 +91,26 @@ def inventory(path, raw, records):
         states[key] = status
         h = bisect_right(positions, line)
         tags = re.findall(r"\[([\w.-]+)\]", lines[line].split("]", 1)[-1])
-        explicit = next((t for t in tags if re.fullmatch(r"US\d+(?:[.-]\d+)*", t, re.I)), None)
+        explicit = next((t for t in tags if re.fullmatch(r"US\d+(?:[.-]\d+)*", t, re.IGNORECASE)), None)
         stories[key] = (explicit or (headings[positions[h-1]] if h else None), tags)
     return locations, stories, states
 
 
 def check(path, raw=None, records=None):
     sources, flexible = policies(path.parent)
-    if not sources:
+    reader = profiles.reader(path)
+    if not sources and not reader:
         return None
     if raw is None:
         raw = layout.read(path)
     if records is None:
-        records = list(units.items(raw, MarkdownIt("commonmark").enable("table")))
+        records = list(units.items(raw, MarkdownIt("commonmark").enable("table"), path))
+    if reader:
+        edges = reader.dependencies(raw, records)
+        if edges:
+            sources[path] = {"requires": edges}
+        if not sources:
+            return None
     loc, stories, states = inventory(path, raw, records)
     order = {key: i for i, key in enumerate(states)}
     rank = order.copy()

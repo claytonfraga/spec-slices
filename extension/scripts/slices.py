@@ -20,10 +20,10 @@ from markdown_it import MarkdownIt
 
 if __package__:
     from .console import Console
-    from . import layout, harness, units, budget, task_order
+    from . import layout, harness, units, budget, task_order, profiles
 else:
     from console import Console
-    import layout, harness, units, budget, task_order
+    import layout, harness, units, budget, task_order, profiles
 
 
 class LocalOnly(HTTPRedirectHandler):
@@ -106,12 +106,9 @@ def digest(data):
 
 def sources():
     base = Path.cwd().resolve()
-    for root in (Path("specs"), Path(".specify/memory")):
-        for path in sorted(root.rglob("*.md")):
-            if not path.is_file() or path.resolve() != base / path:
-                continue
-            if not layout.generated(path):
-                yield path
+    for path in profiles.sources():
+        if path.is_file() and path.resolve() == base / path and not layout.generated(path):
+            yield path
 
 
 def generate(model, window, count, used=None, reserve=None, query=None, validate=None, inputs=sources, ceiling=None, progress=None, task_pages=False, percent=False):
@@ -162,7 +159,7 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
         parts = []
         segments = [(0, len(raw))]
         if task_pages and path.name == "tasks.md":
-            segments = units.ranges(raw, MarkdownIt("commonmark").enable("table"))
+            segments = units.ranges(raw, MarkdownIt("commonmark").enable("table"), path)
         for start, end in ((a + i, a + j) for a, b in segments
                            for i, j in split(raw[a:b], cap, measure)):
             block = raw[start:end]
@@ -294,7 +291,7 @@ def execute():
     actions.add_argument("--status", action="store_true",
                          help="list emitted and remaining pages")
     parser.add_argument("--feature",
-                        help="choose a directory under specs/")
+                        help="choose specs/NAME or .specs/features/NAME")
     parser.add_argument("--focus",
                         help="highlight a literal without filtering the menu")
     parser.add_argument("--limit", type=int,
