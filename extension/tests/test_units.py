@@ -25,7 +25,7 @@ class TaskViews(unittest.TestCase):
         self.assertEqual(b"".join(blocks), self.original)
         for key in ("T010", "T013"):
             packet = json.loads(self.invoke("--task", key))
-            self.assertEqual(Path(packet["sources"][0]).read_bytes(), packet["original"].encode())
+            self.assertTrue(Path(packet["sources"][0]).read_bytes().endswith(packet["original"].encode()))
         self.invoke("--restore")
         self.assertEqual(self.tasks.read_bytes(), self.original)
         self.assertEqual(json.loads(self.invoke("--task", "next"))["task"], "T010")

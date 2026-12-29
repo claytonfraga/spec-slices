@@ -12,11 +12,11 @@ associate executable checks with that action.
 
 | Choose a release | What you get |
 |---|---|
-| [0.6.10 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.10) | Uses the active harness model for context budgets. Supports Pi, Codex and host snapshots. Retains [typed evidence gates](#evaluate-a-typed-evidence-gate-offline) and recovery. |
+| [0.6.11 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.11) | Keeps complete elements together when they fit. Follow [continuation links](#read-a-complete-element) for longer elements. Uses the active harness model for context budgets and semantic review. |
 
 For new installations use the [stable release](https://github.com/claytonfraga/spec-slices/releases/latest).
 
-Spec Slices 0.6.10 applies the bundled requirements policy by default in
+Spec Slices 0.6.11 applies the bundled requirements policy by default in
 Spec Kit and Pi. It keeps existing project Markdown and identifiers, links
 observable acceptance criteria to sources and evidence, and checks objective
 readiness and completion. The policy works offline from the installed
@@ -115,11 +115,11 @@ outside the declared inputs cannot be checked.
 
 ## Quick start with Pi
 
-From a project with a task list, a configured model and a running local
-tokenizer, install the default release once and start Pi.
+From a project with a task list and a configured model, install the
+default release once and start Pi.
 
 ```sh
-pi install npm:@claytonfraga/spec-slices@0.6.10
+pi install npm:@claytonfraga/spec-slices@0.6.11
 pi list
 pi
 ```
@@ -129,9 +129,12 @@ work. The [full walkthrough](docs/pi-workflow.md) covers the first run,
 approval of executable checks, interruption and recovery.
 
 ```text
-Use Spec Slices 0.6.10 to inspect the current project and the first open
+Use Spec Slices 0.6.11 to inspect the current project and the first open
 unit now. Prepare missing verification plans using the acceptance criteria.
-Follow the constitution, specification and plan. Implement one unit at a
+Follow the constitution, specification and plan. For a relevant split
+element, follow prev:N and next:N in the same review or Prev and Next
+in the numbered files. Check its meaning and exceptions in source order
+using the active model before acting. Implement one unit at a
 time, run its checks, resolve failures and record evidence. Complete each
 task according to the project's delivery rules. After each delivery,
 read the queue again and start the next unit. Continue sequentially until
@@ -144,7 +147,7 @@ The scheduler command `/slice-run` requests a single increment.
 
 ## Which command should I use?
 
-The following table describes 0.6.10. The `/speckit.*` commands require the
+The following table describes 0.6.11. The `/speckit.*` commands require the
 project's Spec Kit integration. The Pi adapter supplies `/slice-verify`, `/slice-run` and the model tool
 `spec_slices_resume` for structured recovery during queue work.
 
@@ -160,7 +163,7 @@ project's Spec Kit integration. The Pi adapter supplies `/slice-verify`, `/slice
 | Prepare for a tool that parses whole Markdown files | `/speckit.spec-slices.restore` | Reassembles the managed documents offline, preserving edits |
 
 These commands describe the requests made by the Pi prompts. Plain CLI task selectors read the queue.
-In 0.6.10, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
+In 0.6.11, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
 on the selected unit. To inspect a task without asking an agent to implement
 it, use the terminal commands in the [example](#before-and-after-one-task).
 
@@ -272,8 +275,9 @@ A local tokenizer alone cannot enforce that policy.
 ## What changes in your project
 
 **A default Spec Kit review changes files in your working tree.** Save your current
-work before the first review. The extension divides Markdown at block
-boundaries and verifies that joining the parts reproduces the source bytes.
+work before the first review. The extension keeps elements together when
+they fit the page budget. For longer elements it links the parts and
+verifies that the logical content reconstructs the original bytes.
 For a document spanning multiple pages, the original path becomes a
 Markdown index with relative links to numbered files next to it. Documents
 that fit on one page remain unchanged.
@@ -289,7 +293,9 @@ specs/001-library/
         └── 002.md           editable source text
 ```
 
-**Edit the numbered parts. Never edit the generated index.** Run another
+**Edit only the source text in the numbered parts.** Preserve the
+generated index and any navigation line and blank separator at the top
+of a part. Use `--restore` to recover a complete editable file. Run another
 review after changes. Commit the index and all its parts together so a
 fresh checkout can recover the document. The ignored local cache under
 `.specify/.spec-slices/` has a different purpose. It holds review data and
@@ -304,7 +310,7 @@ evidence. A lookup can miss an exception that uses different wording.
 
 ### Install by name from the publisher's catalog
 
-The [Spec Slices catalog](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.10/catalog.json)
+The [Spec Slices catalog](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.11/catalog.json)
 contains one pinned release and the SHA-256 digest of its ZIP. Use this
 alternative to direct installation if you want Spec Kit to find the
 extension by name. Review the catalog and archive first. Registering
@@ -312,14 +318,14 @@ this URL as an installation source trusts its publisher for this project.
 Keep the community catalog discovery-only.
 
 ```sh
-specify extension catalog add https://github.com/claytonfraga/spec-slices/releases/download/v0.6.10/catalog.json --name spec-slices --priority 1 --install-allowed
+specify extension catalog add https://github.com/claytonfraga/spec-slices/releases/download/v0.6.11/catalog.json --name spec-slices --priority 1 --install-allowed
 specify extension search spec-slices
 specify extension add spec-slices
 ```
 
 Check that the search result identifies the expected publisher and version.
 The catalog URL is version-specific. Future releases require a new URL.
-The [npm package](https://www.npmjs.com/package/@claytonfraga/spec-slices/v/0.6.10)
+The [npm package](https://www.npmjs.com/package/@claytonfraga/spec-slices/v/0.6.11)
 uses the same slicing engine.
 
 ### Install directly from the release archive
@@ -330,7 +336,7 @@ the target Spec Kit project, run the installation command and confirm the
 source when prompted.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.10/spec-slices-0.6.10.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.11/spec-slices-0.6.11.zip
 specify extension info spec-slices
 ```
 
@@ -343,7 +349,7 @@ metadata and token counts. It does not request generated answers. Outside a host
 export SPEC_SLICES_URL=http://127.0.0.1:18080
 ```
 
-### Codex and other harnesses (0.6.10 source)
+### Codex and other harnesses
 
 Run `python3 -B .specify/extensions/spec-slices/scripts/slices.py --budget --explain`
 before a review. Check the model, harness, effective window, measured usage,
@@ -393,7 +399,7 @@ produce smaller pages and cannot guarantee exact counts for arbitrary
 tokenizers. No remote tokenization request or model download is made.
 Refresh a review after switching model, window or tokenizer.
 
-The installation URL above pins the 0.6.10 release. Check the installed scripts
+The installation URL above pins the 0.6.11 release. Check the installed scripts
 and Pi adapter against their release or Git revision when troubleshooting.
 
 ### Task units and Pi
@@ -409,7 +415,7 @@ pi list
 The npm tarball bundles the Python modules needed by the extension.
 Provide Python 3.10+ for review. No npm
 login is needed for public installation. To pin this release, use
-`pi install npm:@claytonfraga/spec-slices@0.6.10` for the default release. Use one adapter at a time.
+`pi install npm:@claytonfraga/spec-slices@0.6.11` for the default release. Use one adapter at a time.
 Move any manually copied `spec-slices.ts` out of Pi's extensions directory
 before restarting Pi. Keep the Spec Kit ZIP if you use its commands and hooks.
 
@@ -418,7 +424,7 @@ dependencies in the environment used to launch Pi.
 
 ```sh
 python3 -m pip install 'markdown-it-py>=3,<5'
-pi install git:github.com/claytonfraga/spec-slices@v0.6.10
+pi install git:github.com/claytonfraga/spec-slices@v0.6.11
 ```
 
 For a manual adapter installation, start from the target repository root
@@ -572,7 +578,7 @@ python3 "$SLICES" --task next
 python3 "$SLICES" --task T010.2
 ```
 
-The second call returns the original T010 text, the editable source path,
+The second call returns the original T010 text, its editable source paths,
 the action “Issue a receipt” and its check. It omits T011 and the first
 unit's instructions. No extra checkbox or file is created for T010.2.
 The number after the dot is the one-based position in the list.
@@ -672,7 +678,7 @@ uses editable parts, restore the complete documents first as described
 below. From the target project root, run
 
 ```sh
-specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.10/spec-slices-0.6.10.zip
+specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.11/spec-slices-0.6.11.zip
 specify extension info spec-slices
 ```
 
@@ -680,7 +686,7 @@ specify extension info spec-slices
 
 Follow the [worked example](docs/pi-workflow.md#configure-checks-before-relying-on-automatic-verification)
 to connect two units to tests, inspect the plan, approve it and advance to
-parent review. These checks are available in the 0.6.10 release.
+parent review. These checks are available in the 0.6.11 release.
 
 | Field in `specs/<feature>/unit-checks.json` | Meaning |
 |---|---|
@@ -905,15 +911,68 @@ source ranges visible.
 - `--map` locates identifiers or single-line literal text. If wording
   differs, try another term and inspect related sections. A search miss
   cannot establish that a rule is absent.
-- `--page` returns one exact page. The model chooses what to read next.
-  Check preambles, exceptions, cancellations and cross-file references.
+- `--page` returns a source label and exact page content. Follow links to
+  complete relevant elements before checking preambles, exceptions,
+  cancellations and cross-file references.
 - `--status` lists pages emitted and remaining for the review. Delivery
   does not prove that the model understood or applied a rule.
 
-Keep the same configured model and server during a review. Request a new
+Keep the same model, tokenizer and effective window during a review. Request a new
 menu if sources or settings change. Resolve errors before relying on a
 partial review. Older scripts can still use `--find KEY` and
 `--find KEY --read LIMIT` for standalone literal selection.
+
+### Read a complete element
+
+A review uses Markdown structure to keep headings with their sections
+and group scenarios with their conditions when the allowance permits.
+If a section exceeds the limit, the planner considers its smaller units.
+If a single block still exceeds the allowance, it prefers line endings,
+then whitespace, then Unicode character boundaries. It preserves CRLF.
+A long table or code block may render incompletely on one page. Restore
+the document for tools that need a complete table or code fence.
+
+A search can land in the middle of a table, paragraph or code block.
+For example, a match on page 12 may have `prev:11` and `next:13` in its
+source label. Request each linked page with the same review ID.
+
+```sh
+python3 "$SLICES" --page 11 --review-id "$ID"
+python3 "$SLICES" --page 13 --review-id "$ID"
+```
+
+Follow remaining continuation labels in both directions until the
+selected element is complete. Track pages already read to avoid loops.
+Read the passages in source order, without the generated labels. Check
+the current budget before each request. If a part is unavailable, identify
+the gap and keep the affected decision pending.
+
+When reading indexed Markdown directly, use the **Prev** and **Next**
+links at the top of each linked part. They are relative to that document's
+part directory. Page numbers in a review span multiple files and may
+differ from the part numbers. Navigation has a cost in the page budget.
+The CLI measures the labelled page and the editable part with its
+navigation separately against the same ceiling. The logical source,
+task positions and hashes exclude generated links.
+Use `--restore` instead of concatenating files yourself.
+
+Documents with continuation links use v2 indexes. This release also reads
+v1 indexes. Restore with a compatible version before switching to an older
+reader. If navigation has been changed or removed, recover the generated
+lines from a known good copy while preserving edits to the source.
+
+The active model checks whether the combined text preserves the intended
+scope, conditions, exceptions and expected outcomes. For example, a table
+row may depend on a unit in its header and a qualification immediately
+after the table. Follow those references even when the continuation ends.
+The CLI verifies structure and bytes. The active model determines what
+the passage means for the current task.
+
+With standalone `--find KEY --read LIMIT`, labels such as `prev:end=200`
+and `next:start=600` identify adjacent byte boundaries. Use `--review`
+and `--map` to get numbered pages and follow a continuation. A single
+task response still has its own budget. If it exceeds that budget, use
+the review to inspect its full content before selecting a smaller unit.
 
 ### Verify workflow delivery
 
@@ -956,8 +1015,9 @@ limit of 1,800 tokens including source labels. Agent formatting, tool
 results and later messages consume additional space. Recheck the budget
 as the conversation grows. Pass an updated `--used N` on each page request when available. If usage is unknown, a successful read cannot
 guarantee that the conversation will fit. Use `--model` to require a
-specific server ID. If an indivisible block cannot fit, resolve the budget
-constraint before continuing.
+specific model ID. If the allowance cannot fit the required labels,
+navigation and source content, resolve the budget constraint before
+continuing.
 
 ## What the tests establish
 

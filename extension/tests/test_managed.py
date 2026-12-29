@@ -141,7 +141,7 @@ class ManagedSources(unittest.TestCase):
     def test_failed_review_never_removes_source(self):
         self.tasks.write_bytes(b"~~~\n" + b"x" * 800 + b"\n~~~")
         before = self.tasks.read_bytes()
-        self.invoke("--review", "--limit", 220, reject=True)
+        self.invoke("--review", "--limit", 48, reject=True)
         self.assertEqual(self.tasks.read_bytes(), before)
         self.assertEqual(self.memory.read_bytes(), self.rules)
 

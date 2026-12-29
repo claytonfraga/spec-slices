@@ -24,8 +24,13 @@ def scope(name):
     return profiles.choose(name)
 
 
-def label(page):
-    return "--- {source} [{start}:{end}] ---\n".format(**page).encode()
+def label(page, number):
+    links = ""
+    if page.get("continued"):
+        links += f" prev:{number-1}"
+    if page.get("continues"):
+        links += f" next:{number+1}"
+    return "--- {source} [{start}:{end}]{links} ---\n".format(links=links, **page).encode()
 
 
 def matches(key, pages, originals):
@@ -78,10 +83,8 @@ def run(args, server, count, validate, api, progress):
     if args.review:
         if not inputs():
             raise ValueError("No Markdown sources")
-        overhead = max(count(label(dict(source=p, start=len(api.layout.read(p)), end=len(api.layout.read(p)))))
-                       for p in inputs())
         result = api.generate(model, window, count, used, reserve, validate=validate,
-                              inputs=inputs, percent=resolved["mode"] == "percent", task_pages=args.task_pages, ceiling=max(1, limit - overhead), progress=progress)
+                              inputs=inputs, percent=resolved["mode"] == "percent", task_pages=args.task_pages, ceiling=limit, page_label=label, progress=progress)
         files = json.loads(Path(result["manifest"]).read_bytes())["files"]
         progress("Checking page sizes and source integrity...")
         pages, ranges = [], {}
@@ -89,7 +92,7 @@ def run(args, server, count, validate, api, progress):
             first = len(pages) + 1
             for part in entry["parts"]:
                 page = dict(source=name, **part)
-                if count(label(page) + Path(part["path"]).read_bytes()) > limit:
+                if count(label(page, len(pages)+1) + Path(part["path"]).read_bytes()) > limit:
                     raise ValueError(f"Block exceeds budget in {name} at byte {part['start']}")
                 pages.append(page)
             ranges[name] = [first, len(pages)] if entry["parts"] else []
@@ -125,7 +128,7 @@ def run(args, server, count, validate, api, progress):
             raise ValueError("Damaged object")
         if raw != originals[page["source"]][page["start"]:page["end"]]:
             raise ValueError("Invalid source range")
-        response = label(page) + raw
+        response = label(page, args.page) + raw
     if isinstance(response, dict) and resolved["mode"] == "percent":
         response["budget"] = resolved
     output = response if isinstance(response, bytes) else json.dumps(response).encode() + b"\n"
