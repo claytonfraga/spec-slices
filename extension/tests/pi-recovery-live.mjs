@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import { spawn, spawnSync } from "node:child_process"
 import { createServer } from "node:http"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -167,12 +167,17 @@ try {
     assert.ok(notices.some(notice => notice.includes("context_recovered")))
     assert.equal(readFileSync(join(root, "checks-ran"), "utf8"), "34")
     if (typed) {
-      const receipt = offline("--gate-unit", "T045.4")
+      const state = join(root, "state", "spec-slices-verification")
+      const receipts = readdirSync(state).flatMap(work =>
+        readdirSync(join(state, work)).filter(name => name.startsWith("verify-")).map(name =>
+          JSON.parse(readFileSync(join(state, work, name, "result.json"), "utf8"))))
+      const receipt = receipts.find(item => item.unit === "T045.4")
       assert.equal(receipt.schema, "spec-slices/gate-receipt/v1")
       assert.equal(receipt.status, "passed")
+      assert.equal(receipt.handoff_evidence, "proof4.txt")
       const reused = offline("--gate-unit", "T045.4", "--receipt", receipt.receipt_id)
       assert.equal(reused.executed, 0)
-      assert.equal(readFileSync(join(root, "checks-ran"), "utf8"), "344")
+      assert.equal(readFileSync(join(root, "checks-ran"), "utf8"), "34")
     }
     const trigger = fallback ? "the idle adapter's request" : "the native threshold"
     console.log("Real Pi compacted at " + trigger + ", resumed T045.3 and advanced via T045.4 to T045.5.")

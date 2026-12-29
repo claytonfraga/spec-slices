@@ -216,21 +216,30 @@ def result(unit, status, **fields):
     return {"schema": SCHEMA, "unit": unit, "status": status, **fields}
 
 
-def reuse(root, token, current, commands):
+def read_receipt(root, token, unit):
+    if not RECEIPT_ID.fullmatch(token):
+        raise ValueError("Invalid receipt ID")
+    folder = root / token
+    if folder.is_symlink() or not folder.is_dir():
+        raise ValueError("Expected a private receipt directory")
+    if os.name == "posix" and folder.stat().st_mode & 0o077:
+        raise ValueError("Receipt directory must be private")
+    receipt = json.loads(read_bounded(folder / "result.json", MAX_RECEIPT))
+    if (not isinstance(receipt, dict) or receipt.get("schema") != SCHEMA
+            or receipt.get("receipt_id") != token or receipt.get("unit") != unit):
+        raise ValueError("Invalid receipt identity")
+    return receipt
+
+
+def reuse(root, token, current, commands, receipt=None):
     """Reconfirm a successful local receipt without repeating any command."""
     unit = current["unit"]
     if not RECEIPT_ID.fullmatch(token):
         return result(unit, "invalid_receipt", reason="invalid_receipt_id")
     folder = root / token
     try:
-        if folder.is_symlink() or not folder.is_dir():
-            raise ValueError("Expected a private receipt directory")
-        if os.name == "posix" and folder.stat().st_mode & 0o077:
-            raise ValueError("Receipt directory must be private")
-        receipt = json.loads(read_bounded(folder / "result.json", MAX_RECEIPT))
-        if (not isinstance(receipt, dict) or receipt.get("schema") != SCHEMA
-                or receipt.get("receipt_id") != token or receipt.get("unit") != unit):
-            raise ValueError("Invalid receipt identity")
+        if receipt is None:
+            receipt = read_receipt(root, token, unit)
         if receipt.get("status") != "passed":
             return result(unit, "invalid_receipt", reason="not_a_successful_receipt")
         if receipt.get("binding") != current:

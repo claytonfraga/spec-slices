@@ -170,3 +170,17 @@ class TypedGateCLI(unittest.TestCase):
         self.approve()
         result, _ = self.cli(*self.strict, code=4)
         self.assertEqual(result["status"], "changed_inputs")
+
+    def test_gate_reuses_resume_receipt_with_bound_handoff(self):
+        self.configure(self.command + "; Path('invocations').open('a').write('1')")
+        self.approve()
+        _, stderr = self.cli(*self.advance)
+        report = Path(stderr.split("Verification passed | ")[-1].splitlines()[0])
+        receipt = json.loads(report.read_text())
+        self.assertEqual(receipt["handoff_evidence"], "proof")
+        accepted, _ = self.cli(*self.strict, "--receipt", receipt["receipt_id"])
+        self.assertTrue(accepted["reused"])
+        self.assertEqual(Path("invocations").read_text(), "1")
+        Path("proof").write_text("Changed original handoff evidence")
+        stale, _ = self.cli(*self.strict, "--receipt", receipt["receipt_id"], code=4)
+        self.assertEqual(stale["reason"], "changed_binding")

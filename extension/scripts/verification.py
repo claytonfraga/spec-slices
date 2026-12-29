@@ -176,7 +176,7 @@ def snapshot(args, api, review, feature, config, unit, selected, evidence=None):
     return before, read
 
 
-def run(config, unit, feature, before, snapshot):
+def run(config, unit, feature, before, snapshot, *, handoff=None):
     folder = Path(mkdtemp(prefix="verify-", dir=state_directory(feature, create=True)))
     commands = config["units"][unit]
     strict = gate.typed(commands)
@@ -226,6 +226,8 @@ def run(config, unit, feature, before, snapshot):
     if strict:
         result.update(schema=gate.SCHEMA, receipt_id=folder.name,
                       binding=gate.bound_state(unit, before), reused=False)
+        if handoff is not None:
+            result["handoff_evidence"] = handoff
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=folder, delete=False) as stream:
         temporary = Path(stream.name)
         json.dump(result, stream, ensure_ascii=False)
@@ -237,14 +239,14 @@ def run(config, unit, feature, before, snapshot):
     return result
 
 
-def _bound_checks(args, api, review, feature, config, key):
+def _bound_checks(args, api, review, feature, config, key, evidence=None):
     args.task = key
     selected = units.select(args, api, review)
     steps = selected[3]
     _, dot, index = key.partition(".")
     if (dot and int(index) > len(steps)) or (not dot and steps):
         raise ValueError("Expected an existing unit ID or an unsplit task ID")
-    return snapshot(args, api, review, feature, config, key, selected)
+    return snapshot(args, api, review, feature, config, key, selected, evidence)
 
 
 def _gate(args, api, review):
@@ -259,14 +261,25 @@ def _gate(args, api, review):
     if config["sha256"] != approved(feature):
         return gate.result(key, "stale" if args.receipt is not None else "unapproved_plan",
                            reason="verification_plan_needs_approval")
+    receipt = None
+    evidence = None
+    if args.receipt is not None:
+        root = state_directory(feature, create=False)
+        try:
+            receipt = gate.read_receipt(root, args.receipt, key)
+            evidence = receipt.get("handoff_evidence")
+            if evidence is not None and (not isinstance(evidence, str)
+                                         or evidence not in receipt["binding"]["inputs"]):
+                raise ValueError("Invalid handoff evidence path")
+        except (OSError, ValueError, KeyError, TypeError):
+            return gate.result(key, "invalid_receipt", reason="unavailable_or_malformed_receipt")
     try:
-        before, read = _bound_checks(args, api, review, feature, config, key)
+        before, read = _bound_checks(args, api, review, feature, config, key, evidence)
     except (OSError, ValueError) as error:
         return gate.result(key, "stale" if args.receipt is not None else "incomplete",
                            reason="verification_binding_unavailable", detail=str(error))
-    if args.receipt is not None:
-        outcome = gate.reuse(state_directory(feature, create=False), args.receipt,
-                             gate.bound_state(key, before), commands)
+    if receipt is not None:
+        outcome = gate.reuse(root, args.receipt, gate.bound_state(key, before), commands, receipt)
         if outcome["status"] == "passed":
             try:
                 unchanged = read() == before
@@ -334,4 +347,4 @@ def automatic(args, api, review, selected, *, reused=False, receipt_id=None):
             return gate.result(key, "invalid_receipt", reason="missing_typed_recovery_receipt")
         return gate.reuse(state_directory(feature, create=False), receipt_id,
                           gate.bound_state(key, before), commands)
-    return run(config, key, feature, before, read)
+    return run(config, key, feature, before, read, handoff=args.evidence)
