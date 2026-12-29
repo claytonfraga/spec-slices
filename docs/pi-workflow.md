@@ -1,4 +1,4 @@
-# Develop a project with Pi and Spec Slices 0.6.8
+# Develop a project with Pi and Spec Slices 0.6.9
 
 Run `/slice-budget explain` before starting work. Existing projects with `limit` keep fixed mode. To use the percentage defaults, set `"budget":{"mode":"percent"}` in `.specify/spec-slices.json`. See [context budget](https://github.com/claytonfraga/spec-slices/blob/release/0.6/README.md#context-budget).
 
@@ -7,7 +7,7 @@ action and its check within that task. For example, returning a library book
 and issuing a receipt can be two units of one task. The original task still
 owns the acceptance criteria. Pi can implement the changes, run checks and
 update the queue. Spec Slices supplies the current work order and runs checks
-that the project has configured. Version 0.6.8 also applies the bundled
+that the project has configured. Version 0.6.9 also applies the bundled
 requirements policy in Spec Slices prompts, queue commands and their scheduled
 workers, linking observable criteria to sources and revision-relevant
 evidence. It does not alter unrelated Pi conversations. Its installed copy
@@ -32,7 +32,7 @@ pi --list-models
 npm dist-tag ls @claytonfraga/spec-slices
 ```
 
-For a new Pi installation, run `pi install npm:@claytonfraga/spec-slices@0.6.8`.
+For a new Pi installation, run `pi install npm:@claytonfraga/spec-slices@0.6.9`.
 If another adapter is active, keep one copy and restart Pi. With the default
 user-level npm installation, the terminal commands below use this path:
 
@@ -73,7 +73,7 @@ repeated development cycle and a stopping condition. It works across
 projects because the queue supplies the task IDs and technical details.
 
 ```text
-Use Spec Slices 0.6.8. Inspect the current project state and the first
+Use Spec Slices 0.6.9. Inspect the current project state and the first
 open unit now. Follow the project's constitution, specification and plan.
 Check the pending units for missing verification plans. Prepare focused
 checks from their acceptance criteria and respect local approval rules.
@@ -92,7 +92,7 @@ failed check, the evidence path and the exact action needed to resume.
 ### Portuguese prompt for Pi
 
 ```text
-Use o Spec Slices 0.6.8. Consulte agora o estado do projeto e a primeira
+Use o Spec Slices 0.6.9. Consulte agora o estado do projeto e a primeira
 unidade pendente. Siga a constituição, a especificação e o plano. Prepare
 as verificações estruturadas que faltam com base nos critérios de aceite,
 respeitando as aprovações do projeto.
@@ -201,6 +201,12 @@ entry for an ID leaves that unit without automatic check coverage. A task
 without numbered units can use `--verify-unit T011` with a matching entry.
 Use its original task acceptance process to close it.
 
+A project that opts into [typed evidence gates](https://github.com/claytonfraga/spec-slices/blob/v0.6.9/README.md#evaluate-a-typed-evidence-gate-offline)
+gets the same check decision from structured resume, manual unit verification
+and the offline CI gate. Use the receipt ID to revalidate the recorded check
+before closure. Review each applicable criterion and any untyped units for
+parent acceptance.
+
 ## Resume after a stop
 
 For a structured resume, Pi handles a recoverable context event automatically.
@@ -208,7 +214,7 @@ The tool uses the pending attempt to distinguish a current failure from a
 previous one. The first new model response after compaction supplies a fresh
 usage measurement. On a failed recovery, the adapter reports the reason
 and keeps the pending work available. See the
-[host recovery contract](https://github.com/claytonfraga/spec-slices/blob/v0.6.8/README.md#recover-a-context-constrained-resume).
+[host recovery contract](https://github.com/claytonfraga/spec-slices/blob/v0.6.9/README.md#recover-a-context-constrained-resume).
 
 A plain resume starts at the first unit of the first open task. Keep a
 record of the last verified unit, revision, evidence file and remaining
@@ -242,8 +248,8 @@ If you cannot run that operation, quote the exact error or restriction.
 
 ## Queue conflicts
 
-Version 0.6.8 checks declared closure dependencies before resuming. If a conflict appears, show the user both sources and ask which order or release classification is intended. See the [offline check](https://github.com/claytonfraga/spec-slices/blob/v0.6.8/README.md#check-the-closure-order-offline).
+Version 0.6.9 checks declared closure dependencies before resuming. If a conflict appears, show the user both sources and ask which order or release classification is intended. See the [offline check](https://github.com/claytonfraga/spec-slices/blob/v0.6.9/README.md#check-the-closure-order-offline).
 
 ## TLC projects
 
-Select `--feature .specs/features/NAME` for a TLC queue. Inspect `--task resume` and honor native approvals before executing work. [TLC slicing and limits](https://github.com/claytonfraga/spec-slices/blob/v0.6.8/README.md#slice-tlc-specifications).
+Select `--feature .specs/features/NAME` for a TLC queue. Inspect `--task resume` and honor native approvals before executing work. [TLC slicing and limits](https://github.com/claytonfraga/spec-slices/blob/v0.6.9/README.md#slice-tlc-specifications).
