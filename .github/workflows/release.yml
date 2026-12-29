@@ -48,10 +48,22 @@ jobs:
           node --test extension/tests/pi.test.mjs
           python3 -B extension/tests/corpus.py
           python3 -B extension/tests/portability.py
+      - name: Compare evidence decisions against v0.6.8
+        run: |
+          baseline=$(mktemp -d)
+          trap 'rm -rf "$baseline"' EXIT
+          git archive v0.6.8 | tar -x -C "$baseline"
+          python3 -B experiments/evidence_gate_compare.py "$baseline" "$PWD"
       - name: Verify context recovery in the real Pi lifecycle
         run: |
           npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-recovery-live.mjs
-          npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-recovery-live.mjs --fallback
+          npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-recovery-live.mjs --fallback --typed
+      - name: Validate typed gate with Playwright JUnit
+        run: |
+          runner=$(mktemp -d)
+          trap 'rm -rf "$runner"' EXIT
+          npm install --prefix "$runner" --no-save --ignore-scripts --package-lock=false @playwright/test@1.66.1
+          python3 -B experiments/evidence_gate_playwright.py "$runner/node_modules"
       - name: Build and verify both packages
         run: |
           sh scripts/package.sh

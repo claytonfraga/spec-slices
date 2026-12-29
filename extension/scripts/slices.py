@@ -278,6 +278,8 @@ def execute():
     actions.add_argument("--check-plan", action="store_true", help="inspect the unit verification plan offline")
     actions.add_argument("--approve-checks", metavar="SHA256", help="approve the inspected verification plan locally")
     actions.add_argument("--verify-unit", metavar="UNIT", help="run configured checks for a task or unit offline")
+    actions.add_argument("--gate-unit", metavar="UNIT", help="evaluate an opt-in typed verification gate offline")
+    parser.add_argument("--receipt", metavar="ID", help="revalidate a local typed gate receipt without repeating checks")
     parser.add_argument("--after", metavar="UNIT", help="resume after this verified unit of the first open task")
     parser.add_argument("--evidence", metavar="FILE", help="project-relative evidence file for --after")
     actions.add_argument("--restore", action="store_true", help="restore all indexed Markdown offline")
@@ -302,6 +304,8 @@ def execute():
     parser.add_argument("--retry-context", metavar="ATTEMPT",
                         help="retry a saved --task resume with current context usage")
     args = parser.parse_args()
+    if args.receipt is not None and args.gate_unit is None:
+        parser.error("--receipt requires --gate-unit")
     if args.context_session is not None or args.retry_context is not None:
         if args.task != "resume" or (args.context_session is not None and
                                     not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", args.context_session)):
@@ -336,7 +340,7 @@ def execute():
             return
         if path and path.is_file():
             task_order.check(path)
-    if args.check_plan or args.approve_checks is not None or args.verify_unit is not None:
+    if args.check_plan or args.approve_checks is not None or args.verify_unit is not None or args.gate_unit is not None:
         if any(v is not None for v in (args.find, args.read, args.focus, args.review_id,
                                         args.limit)) or args.keep_originals:
             parser.error("Verification can select a feature, not review or context options")
@@ -344,8 +348,17 @@ def execute():
             from . import review, verification
         else:
             import review, verification
-        result = verification.manual(args, sys.modules[__name__], review)
+        result = (verification.evaluate_gate(args, sys.modules[__name__], review) if args.gate_unit is not None else
+                  verification.manual(args, sys.modules[__name__], review))
         print(json.dumps(result, ensure_ascii=False))
+        if args.gate_unit is not None:
+            if __package__:
+                from . import gate
+            else:
+                import gate
+            code = gate.exit_code(result["status"])
+            if code:
+                raise SystemExit(code)
         if args.verify_unit is not None and result["status"] != "passed":
             raise SystemExit(1)
         return

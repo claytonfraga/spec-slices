@@ -210,19 +210,21 @@ def emit(args, api, review, count, initial, validate, progress):
     if pending and pending.record and resolved["used_tokens"] is None:
         wait(resolved)
     reused = pending.prepare(resolved) if pending else False
-    if args.after and not reused:
-        result = verification.automatic(args, api, review, selected)
+    receipt_id = pending.record.get("receipt_id") if pending and pending.record else None
+    if args.after:
+        result = verification.automatic(args, api, review, selected, reused=reused, receipt_id=receipt_id)
         if result is not None:
             if result["status"] != "passed":
                 pending.finish(False)
                 print(json.dumps(result, ensure_ascii=False))
                 raise SystemExit(1)
+            receipt_id = result.get("receipt_id")
             print("Spec Slices | Verification passed | " + result["report"], file=sys.stderr)
     if pending:
         if not unchanged():
             pending.finish(False)
             raise ValueError("The resume evidence, revision or verification inputs changed during the operation")
-        pending.finish(True)
+        pending.finish(True, receipt_id)
         if pending.record:
             # The work order stays within the budget. Adapters read this
             # separately before interpreting the next unit.
