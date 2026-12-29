@@ -9,6 +9,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { createInterface } from "node:readline"
 
+const fallback = process.argv.includes("--fallback")
 const root = mkdtempSync(join(tmpdir(), "spec-slices-recovery-pi-"))
 const agent = join(root, "agent")
 const feature = join(root, "specs", "001-fixture")
@@ -42,12 +43,19 @@ const server = createServer(async (req, res) => {
       stages.push("pressure")
       promptTokens = 63520
       choice = tool("T045.3", "proof3.txt")
-    } else if (stages.length === 2) {
+    } else if (fallback && stages.at(-1) === "pressure") {
+      assert.match(messages, /awaiting_context_recovery/)
+      stages.push("settle-before-manual-compaction")
+      promptTokens = 63520
+      choice = { content: "Fixture allows the host to handle recovery." }
+    } else if (["pressure", "settle-before-manual-compaction"].includes(stages.at(-1))) {
+      if (fallback) assert.match(messages, /awaiting_fresh_usage/)
       assert.match(messages, /fixture-compaction-summary/)
       stages.push("resume3")
       choice = tool("T045.3", "proof3.txt")
-    } else if (stages.length === 3) {
+    } else if (stages.at(-1) === "resume3") {
       assert.match(messages, /context_recovered/)
+      assert.match(messages, fallback ? /manual/ : /threshold/)
       assert.match(messages, /T045\.4/)
       stages.push("resume4")
       choice = tool("T045.4", "proof4.txt")
@@ -84,7 +92,7 @@ try {
     fixture: { baseUrl: url + "/v1", apiKey: "fixture", api: "openai-completions", models: [model] },
   } }))
   writeFileSync(join(agent, "settings.json"), JSON.stringify({ defaultProvider: "fixture", defaultModel: "fixture",
-    compaction: { enabled: true, reserveTokens: 34816, keepRecentTokens: 300 },
+    compaction: { enabled: !fallback, reserveTokens: 34816, keepRecentTokens: 300 },
   }))
   writeFileSync(join(root, ".specify/spec-slices.json"), '{"limit":1800}')
   writeFileSync(join(feature, "tasks.md"), "- [ ] T045 [US1] E2E acceptance\n")
@@ -131,14 +139,16 @@ try {
         send("recovery", "Use Spec Slices to advance the fixture queue.")
         continue
       }
-      break
+      if (stages.includes("next-unit-visible")) break
     }
     if (modelError) throw modelError
-    assert.deepEqual(stages, ["warmup", "pressure", "resume3", "resume4", "next-unit-visible"])
-    assert.ok(notices.some(notice => notice.includes("awaiting_context_recovery")))
+    assert.deepEqual(stages, ["warmup", "pressure", ...(fallback ? ["settle-before-manual-compaction"] : []),
+      "resume3", "resume4", "next-unit-visible"])
+    assert.ok(notices.some(notice => notice.includes("awaiting_context_recovery") && notice.includes("63595")))
     assert.ok(notices.some(notice => notice.includes("context_recovered")))
     assert.equal(readFileSync(join(root, "checks-ran"), "utf8"), "34")
-    console.log("Real Pi lifecycle compacted automatically, resumed T045.3 and advanced via T045.4 to T045.5.")
+    const trigger = fallback ? "the idle adapter's request" : "the native threshold"
+    console.log("Real Pi compacted at " + trigger + ", resumed T045.3 and advanced via T045.4 to T045.5.")
   } finally {
     clearTimeout(timer)
   }
