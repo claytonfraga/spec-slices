@@ -1,4 +1,4 @@
-# Develop a project with Pi and Spec Slices 0.6.5
+# Develop a project with Pi and Spec Slices 0.6.7
 
 Run `/slice-budget explain` before starting work. Existing projects with `limit` keep fixed mode. To use the percentage defaults, set `"budget":{"mode":"percent"}` in `.specify/spec-slices.json`. See [context budget](https://github.com/claytonfraga/spec-slices/blob/release/0.6/README.md#context-budget).
 
@@ -7,9 +7,16 @@ action and its check within that task. For example, returning a library book
 and issuing a receipt can be two units of one task. The original task still
 owns the acceptance criteria. Pi can implement the changes, run checks and
 update the queue. Spec Slices supplies the current work order and runs checks
-that the project has configured. Version 0.6.5 applies the bundled
-requirements policy by default, linking observable criteria to sources and
-revision-relevant evidence. Its installed copy works offline.
+that the project has configured. Version 0.6.7 also applies the bundled
+requirements policy in Spec Slices prompts, queue commands and their scheduled
+workers, linking observable criteria to sources and revision-relevant
+evidence. It does not alter unrelated Pi conversations. Its installed copy
+works offline.
+
+In Pi, the adapter adds queue guidance when a request mentions Spec Slices and
+when `/slice-run` dispatches work. Scheduled workers receive the policy text
+directly, so they do not need to open a package path outside their restricted
+worktree.
 
 ## Start from the project root
 
@@ -25,7 +32,7 @@ pi --list-models
 npm dist-tag ls @claytonfraga/spec-slices
 ```
 
-For a new Pi installation, run `pi install npm:@claytonfraga/spec-slices@0.6.5`.
+For a new Pi installation, run `pi install npm:@claytonfraga/spec-slices@0.6.7`.
 If another adapter is active, keep one copy and restart Pi. With the default
 user-level npm installation, the terminal commands below use this path:
 
@@ -37,11 +44,6 @@ python3 "$SLICES" --help
 If you also use Spec Kit prompts and hooks, follow the
 [Spec Kit installation steps](../README.md#install-with-spec-kit) and check
 `specify extension info spec-slices`. Those prompts can call a separate copy.
-Releases containing this integration include the functional and nonfunctional
-requirements policy at `.specify/extensions/spec-slices/guidance/requirements.md`.
-It works offline. Set `requirements.acceptance_automation` to `required`,
-`preferred` or `not-required` in `.specify/spec-slices.json` when the project's
-acceptance policy differs from the default.
 Set `SLICES=.specify/extensions/spec-slices/scripts/slices.py` to test the
 project copy. Check for `--verify-unit` in each copy's help. The Pi npm
 package alone does not install the project's `/speckit.*` prompts.
@@ -71,7 +73,7 @@ repeated development cycle and a stopping condition. It works across
 projects because the queue supplies the task IDs and technical details.
 
 ```text
-Use Spec Slices 0.6.5. Inspect the current project state and the first
+Use Spec Slices 0.6.7. Inspect the current project state and the first
 open unit now. Follow the project's constitution, specification and plan.
 Check the pending units for missing verification plans. Prepare focused
 checks from their acceptance criteria and respect local approval rules.
@@ -90,7 +92,7 @@ failed check, the evidence path and the exact action needed to resume.
 ### Portuguese prompt for Pi
 
 ```text
-Use o Spec Slices 0.6.5. Consulte agora o estado do projeto e a primeira
+Use o Spec Slices 0.6.7. Consulte agora o estado do projeto e a primeira
 unidade pendente. Siga a constituição, a especificação e o plano. Prepare
 as verificações estruturadas que faltam com base nos critérios de aceite,
 respeitando as aprovações do projeto.
@@ -108,7 +110,7 @@ e a ação necessária para retomar.
 ```
 
 This is an instruction to the model. Pi may stop at a session limit, a
-tool restriction or a required approval. The 0.6.5 adapter has no background
+tool restriction or a required approval. The 0.6.7 adapter has no background
 loop that restarts a stopped model. The exact prompt `Spec Slices: implement the queue` and `/slice-run` invoke the scheduler for **one increment**, which
 can dispatch workers. For a single local inference slot, use the ordinary
 message above and request sequential execution without workers.
@@ -219,10 +221,18 @@ If you cannot run that operation, quote the exact error or restriction.
 
 | Symptom | How to proceed |
 |---|---|
-| Pi cannot find a command | Check `pi list`, restart Pi and check both installation paths. The 0.8.0 adapter has a different command set from the 0.6.x adapter. |
+| Pi cannot find a command | Check `pi list`, restart Pi and check both installation paths. The 0.7.0 experimental adapter has a different command set. |
 | The tokenizer is unavailable | Check the selected local model and server URL. Use [server configuration](../README.md#install-with-spec-kit) to select the endpoint. |
 | No plan or no configured checks | Check the feature, its mappings and the exact ID. Inspect and approve the reviewed plan before retrying. |
 | `failed`, `launch_error`, `timeout` or `not_run` | Inspect the first failing log and exit code. Correct the check or implementation. Later commands may have been skipped. |
 | `changed_inputs` | Inspect the revision, task, evidence, plan and declared files. Recheck a stable candidate. |
 | The same unit appears again | Check whether the previous call used `--after` with the current evidence. Confirm the parent checkbox before expecting a new task. |
 | Missing or ambiguous task | Inspect the selected feature for duplicate IDs or an exhausted queue. Confirm completion against the original criteria before reporting it. |
+
+## Queue conflicts
+
+Version 0.6.7 checks declared closure dependencies before resuming. If a conflict appears, show the user both sources and ask which order or release classification is intended. See the [offline check](https://github.com/claytonfraga/spec-slices/blob/v0.6.7/README.md#check-the-closure-order-offline).
+
+## TLC projects
+
+Select `--feature .specs/features/NAME` for a TLC queue. Inspect `--task resume` and honor native approvals before executing work. [TLC slicing and limits](https://github.com/claytonfraga/spec-slices/blob/v0.6.7/README.md#slice-tlc-specifications).

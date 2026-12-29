@@ -7,6 +7,11 @@ not require a particular model host. Lifecycle hooks are used when an
 integration provides them. Otherwise, the active command and CLI carry the
 workflow. Pi is one optional adapter, documented separately below.
 
+For the stable line use the [0.6.7 guide](https://github.com/claytonfraga/spec-slices/blob/v0.6.7/README.md)
+and [Spec Kit archive](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.7/spec-slices-0.6.7.zip).
+The source on main follows a separate line. Its focused sessions and
+checkpoints are outside the stable package.
+
 **Start here:** [Harness-neutral core and Spec Kit installation](#harness-neutral-core) ·
 [Pi setup and full-queue prompt](docs/pi-workflow.md) ·
 [Prompt em português](docs/pi-workflow.md#portuguese-prompt-for-pi) ·
@@ -16,8 +21,8 @@ workflow. Pi is one optional adapter, documented separately below.
 
 | Choose a release | What you get |
 |---|---|
-| [0.6.5 · stable 0.6 line](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.5) | Evolves 0.6.4 with the default requirements policy. Keeps hybrid context budgets, unit verification and its versioned Pi workflow guide. |
-| [0.8.0 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.8.0) | Adds the default requirements policy to Spec Kit, the harness-neutral CLI and the optional Pi adapter, including source-linked criteria, objective readiness and evidence-based completion. It retains the focused context and checkpoint features from 0.7.0. |
+| [0.6.7 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.7) | Adds [native TLC reviews](https://github.com/claytonfraga/spec-slices/blob/v0.6.7/README.md#slice-tlc-specifications) and retains [closure checks](https://github.com/claytonfraga/spec-slices/blob/v0.6.7/README.md#check-the-closure-order-offline), requirements policy, hybrid budgets and approved unit verification. |
+| [0.8.0 · separate development line](https://github.com/claytonfraga/spec-slices/releases/tag/v0.8.0) | Adds the default requirements policy to Spec Kit, the harness-neutral CLI and the optional Pi adapter, including source-linked criteria, objective readiness and evidence-based completion. It retains the focused context and checkpoint features from 0.7.0. |
 
 ## Harness-neutral core
 
@@ -48,16 +53,16 @@ From a project with a task list, a configured model and a running local
 tokenizer, install the current release once and start Pi.
 
 ```sh
-pi install npm:@claytonfraga/spec-slices@0.8.0
+pi install npm:@claytonfraga/spec-slices@0.6.7
 pi list
 pi
 ```
 
 Paste this into Pi as an ordinary message to request continuous, sequential
-work. The [0.6.5 Pi walkthrough](docs/pi-workflow.md) documents the stable
+work. The [0.6.7 Pi walkthrough](docs/pi-workflow.md) documents the stable
 0.6 command set. The 0.8.0 command set is described in this README.
 
-Spec Slices 0.6.5 and 0.8.0 apply the bundled requirements policy
+Spec Slices 0.6.7 and 0.8.0 apply the bundled requirements policy
 automatically in Spec Kit and Pi. The policy is
 `.specify/extensions/spec-slices/guidance/requirements.md`. It defines
 source-linked criteria, objective readiness and completion, evidence-based
@@ -66,7 +71,7 @@ Deterministic structure is checked by tools when available; semantic adequacy
 remains an agent judgment. Both installed copies work offline.
 
 ```text
-Use Spec Slices 0.8.0 to inspect the current project and the first open
+Use Spec Slices 0.6.7 to inspect the current project and the first open
 unit now. Prepare missing verification plans using the acceptance criteria.
 Follow the constitution, specification and plan. Implement one unit at a
 time, run its checks, resolve failures and record evidence. Complete each
@@ -81,7 +86,7 @@ The scheduler command `/slice-run` requests a single increment.
 
 ## Which command should I use?
 
-The following table describes 0.6.5. The `/speckit.*` commands require the
+The following table describes 0.6.7. The `/speckit.*` commands require the
 project's Spec Kit integration. The Pi adapter supplies `/slice-verify`
 and `/slice-run`.
 
@@ -97,17 +102,17 @@ and `/slice-run`.
 | Prepare for a tool that parses whole Markdown files | `/speckit.spec-slices.restore` | Reassembles the managed documents offline, preserving edits |
 
 These commands describe the requests made by the Pi prompts. Plain CLI task selectors read the queue.
-In 0.6.5, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
+In 0.6.7, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
 on the selected unit. To inspect a task without asking an agent to implement
 it, use the terminal commands in the [example](#before-and-after-one-task).
 
 ## Focused work and persistent checkpoints
 
-**0.8.0.** This section describes the current release line.
+**0.8.0.** This section describes the separate main branch.
 Use `pi install npm:@claytonfraga/spec-slices@0.8.0` and the
 [matching Spec Kit ZIP](https://github.com/claytonfraga/spec-slices/releases/download/v0.8.0/spec-slices-0.8.0.zip)
 for this workflow. Use one adapter at a time. For stable structured
-verification, follow the [0.6.5 guide](docs/pi-workflow.md).
+verification, follow the [0.6.7 guide](docs/pi-workflow.md).
 
 A task is a Markdown checkbox. A unit is one check inside that task. A checkpoint
 records what was checked and which files supported that decision. Closing a
@@ -321,6 +326,15 @@ evidence. A lookup can miss an exception that uses different wording.
 
 ## Install with Spec Kit
 
+For the stable npm line, use the matching extension and follow the
+[stable guide](https://github.com/claytonfraga/spec-slices/blob/v0.6.7/README.md#install-with-spec-kit).
+
+```sh
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.7/spec-slices-0.6.7.zip
+```
+
+### Installing the separate 0.8.0 line
+
 Use Spec Kit 1.4.9 or later and Python 3.10+ available as `python3`. The
 release includes the Markdown parser and its dependencies. From the root of
 the target Spec Kit project, run the installation command and confirm the
@@ -364,7 +378,7 @@ pi list
 The npm tarball bundles the Python modules needed by the extension.
 Provide Python 3.10+ and a supported local tokenizer for review. No npm
 login is needed for public installation. To pin this release, use
-`pi install npm:@claytonfraga/spec-slices@0.8.0` for the current release. Use one adapter at a time.
+`pi install npm:@claytonfraga/spec-slices@0.8.0` for the main branch release. Use one adapter at a time.
 Move any manually copied `spec-slices.ts` out of Pi's extensions directory
 before restarting Pi. Keep the Spec Kit ZIP if you use its commands and hooks.
 
