@@ -13,7 +13,8 @@ associate executable checks with that action.
 | Choose a release | What you get |
 |---|---|
 | [0.6.7 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.7) | Adds TLC document support to the [closure preflight](#check-the-closure-order-offline) released in 0.6.6. Keeps hybrid context budgets, approved unit verification and the Pi workflow guide. Use this for the walkthrough below. |
-| [0.7.0 · npm experimental](https://github.com/claytonfraga/spec-slices/releases/tag/v0.7.0) | A separate line with focused context, persistent checkpoints and session handoffs. See [experimental commands](https://github.com/claytonfraga/spec-slices/blob/v0.7.0/README.md#focused-work-and-persistent-checkpoints). It remains separate from the 0.6.7 verification runner. |
+
+Version 0.7.0 is discontinued. For new installations use the [stable release](https://github.com/claytonfraga/spec-slices/releases/latest).
 
 Spec Slices 0.6.7 applies the bundled requirements policy by default in
 Spec Kit and Pi. It keeps existing project Markdown and identifiers, links
