@@ -7,7 +7,7 @@
 - Keep the policy available offline and require source-linked acceptance evidence, objective readiness/completion and focused context.
 - Pass active client metadata through the generic `SPEC_SLICES_CONTEXT` contract. Host settings and session inspection remain in adapters.
 
-## 0.7.0
+## Earlier focused-context development
 
 - Build token-budgeted work orders with exact references, dependency expansion, BM25 and source ranges.
 - Keep local SQLite checkpoints and searchable episodes scoped by workspace and feature. Recheck task identity, revision, inputs and evidence before resuming.
