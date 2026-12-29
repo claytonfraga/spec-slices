@@ -24,7 +24,7 @@ checkpoints are outside the stable package.
 | [0.6.7 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.7) | Adds [native TLC reviews](https://github.com/claytonfraga/spec-slices/blob/v0.6.7/README.md#slice-tlc-specifications) and retains [closure checks](https://github.com/claytonfraga/spec-slices/blob/v0.6.7/README.md#check-the-closure-order-offline), requirements policy, hybrid budgets and approved unit verification. |
 | [0.8.0 · separate development line](https://github.com/claytonfraga/spec-slices/releases/tag/v0.8.0) | Adds the default requirements policy to Spec Kit, the harness-neutral CLI and the optional Pi adapter, including source-linked criteria, objective readiness and evidence-based completion. |
 
-Version 0.7.0 is discontinued. For new installations use the [stable release](https://github.com/claytonfraga/spec-slices/releases/latest).
+For new installations use the [stable release](https://github.com/claytonfraga/spec-slices/releases/latest).
 
 ## Harness-neutral core
 
