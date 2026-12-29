@@ -92,11 +92,14 @@ def select(args, api, review):
     path = folder / "tasks.md"
     raw = api.layout.read(path)
     records = list(items(raw, api.MarkdownIt("commonmark").enable("table")))
+    order = api.task_order.check(path, raw, records)
     key, dot, number = args.task.partition(".")
     first_open = key == "next" or args.task == "resume"
     selected = [item for item in records if (item[1] == " " if first_open else item[0] == key)]
     if not selected or (not first_open and len(selected) != 1):
         raise ValueError("Missing or ambiguous task")
+    if order and first_open:
+        selected = [r for r in selected if r[0] == order["next"]]
     task, status, start, end = selected[0]
     if sum(row[0] == task for row in records) != 1:
         raise ValueError("Duplicate task ID")

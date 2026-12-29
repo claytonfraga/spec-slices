@@ -142,6 +142,8 @@ def run(args, server, count, validate, api, progress):
         raise ValueError("Inputs changed, retry")
     if args.review:
         if not args.keep_originals:
+            if folder and (folder / "tasks.md").is_file():
+                api.task_order.check(folder / "tasks.md")
             api.layout.publish(files, originals, progress)
         with tempfile.NamedTemporaryFile(dir=ROOT, delete=False) as temp:
             temp.write(data)

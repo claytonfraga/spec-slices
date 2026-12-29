@@ -3,6 +3,7 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "require_task_order": {"type": "boolean", "default": false},
     "harness": {
       "const": "pi"
     },

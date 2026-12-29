@@ -85,3 +85,8 @@ independent work. Do not create a second requirement matrix or reload the full
 specification when its relevant pages are already available. The refresh
 command itself remains a lossless index operation and must not rewrite
 generated indexes.
+
+A closure conflict stops indexing. Show the reported queue and prerequisite
+sources and ask the user which order or release classification is intended.
+Never bypass a gate, reorder tasks or mark a checkbox to unblock publication.
+After a correction, rerun the same review.

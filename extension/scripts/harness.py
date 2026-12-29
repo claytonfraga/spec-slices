@@ -54,7 +54,7 @@ def configured():
 def apply(args):
     config = Path(".specify/spec-slices.json")
     options = json.loads(config.read_bytes()) if config.is_file() else {}
-    if not isinstance(options, dict) or set(options) - {"harness", "limit", "task_pages", "budget", "requirements"}:
+    if not isinstance(options, dict) or set(options) - {"harness", "limit", "task_pages", "budget", "requirements", "require_task_order"}:
         raise ValueError("Invalid .specify/spec-slices.json")
     if options.get("harness") not in (None, "pi"):
         raise ValueError("Unknown harness")

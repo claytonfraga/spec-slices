@@ -44,3 +44,6 @@ Gherkin using existing expressions from acceptance/steps. Check with
 npm --prefix acceptance run check and run npm --prefix acceptance test
 against the isolated app. Do not create per-scenario scripts. If requested,
 initialize once with node .specify/extensions/spec-slices/bdd/init.mjs.
+
+On a closure conflict show both sources and ask the user to resolve the
+order or release classification before continuing. Never bypass acceptance.

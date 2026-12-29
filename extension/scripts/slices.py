@@ -20,10 +20,10 @@ from markdown_it import MarkdownIt
 
 if __package__:
     from .console import Console
-    from . import layout, harness, units, budget
+    from . import layout, harness, units, budget, task_order
 else:
     from console import Console
-    import layout, harness, units, budget
+    import layout, harness, units, budget, task_order
 
 
 class LocalOnly(HTTPRedirectHandler):
@@ -126,6 +126,12 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
         cap = min(cap, budget)
     if ceiling is not None:
         cap = min(cap, ceiling)
+    files = list(inputs())
+    def check_orders():
+        for source in files:
+            if source.name == "tasks.md":
+                task_order.check(source)
+    check_orders()
     root = Path(".specify/.spec-slices")
     if root.resolve() != Path.cwd() / root:
         raise ValueError("Unsafe output directory")
@@ -143,7 +149,6 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
     manifest = dict(model=model, window=window, used=used, reserve=reserve,
                     available=budget, cap=cap, files={})
     matches = []
-    files = list(inputs())
     for index, path in enumerate(files, 1):
         if progress:
             progress(f"Indexing {index}/{len(files)} | {path}")
@@ -182,6 +187,7 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
     if {str(p): digest(layout.read(p)) for p in inputs()} != {
             k: v["sha256"] for k, v in manifest["files"].items()}:
         raise ValueError("Inputs changed, retry")
+    check_orders()
     payload = json.dumps(manifest, ensure_ascii=False, indent=2).encode()
     name = root / (digest(payload) + ".json")
     with tempfile.NamedTemporaryFile(dir=root, delete=False) as temp:
@@ -271,6 +277,7 @@ def execute():
                          help="plan a bounded batch of independent stories without launching workers")
     parser.add_argument("--agent-workers", type=int, help="available isolated workers in the calling agent")
     actions.add_argument("--task", help="show a task or one unit, e.g. next, resume, T010 or T010.2")
+    actions.add_argument("--check-order", action="store_true", help="check closure dependencies offline")
     actions.add_argument("--check-plan", action="store_true", help="inspect the unit verification plan offline")
     actions.add_argument("--approve-checks", metavar="SHA256", help="approve the inspected verification plan locally")
     actions.add_argument("--verify-unit", metavar="UNIT", help="run configured checks for a task or unit offline")
@@ -306,6 +313,25 @@ def execute():
     if args.after is not None or args.evidence is not None:
         if args.task != "resume" or not args.after or not args.evidence:
             parser.error("Use --task resume --after UNIT --evidence FILE")
+    if args.check_order or args.task or args.schedule or args.review:
+        if __package__:
+            from . import review
+        else:
+            import review
+        folder = review.scope(args.feature)
+        path = folder / "tasks.md" if folder else None
+        if args.check_order:
+            if (args.find is not None or args.read is not None or args.limit is not None
+                    or args.focus is not None or args.review_id is not None or args.keep_originals):
+                parser.error("--check-order only selects a feature")
+            if not path or not path.is_file():
+                raise ValueError("No feature tasks.md")
+            result = task_order.check(path)
+            print(json.dumps(dict(status="consistent" if result else "no-policy",
+                                  evidence="not-evaluated", **(result or {}))))
+            return
+        if path and path.is_file():
+            task_order.check(path)
     if args.check_plan or args.approve_checks is not None or args.verify_unit is not None:
         if any(v is not None for v in (args.find, args.read, args.focus, args.review_id,
                                         args.limit)) or args.keep_originals:
