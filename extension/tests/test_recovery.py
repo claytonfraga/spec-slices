@@ -92,6 +92,19 @@ class ContextRecoveryTests(unittest.TestCase):
         self.assertEqual(failure["status"], "changed_inputs")
         self.assertNotIn("action", failure)
         self.assertNotIn("sources", failure)
+    def test_failed_verification_is_terminal_even_under_new_pressure(self):
+        plan = {"T045.4": [{"id": "failed", "argv": [sys.executable, "-c", "raise SystemExit(7)"]}]}
+        self.tasks.with_name("unit-checks.json").write_text(json.dumps(plan))
+        self.invoke("--approve-checks", json.loads(self.invoke("--check-plan"))["sha256"])
+        request = self.pressure(*self.selector, "--used", "63595")
+        with patch.object(sys, "argv", ["slices.py", *self.selector, "--used", "26599",
+                                        "--retry-context", request["attempt"]]), \
+                redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            with self.assertRaises(SystemExit):
+                slices.main()
+        with patch.object(sys, "argv", ["slices.py", *self.selector, "--used", "63595"]):
+            with self.assertRaisesRegex(ValueError, "saved verification failed"):
+                slices.main()
 
     def test_packet_pressure_differs_from_intrinsic_limit(self):
         result = self.pressure(*self.selector, "--used", "63400")

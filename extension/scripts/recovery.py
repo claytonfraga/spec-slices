@@ -101,6 +101,8 @@ class Recovery:
         """Save the starting pressure once. Polling does not spend the retry."""
         if self.record is None:
             self._save("awaiting_context_recovery", context=context)
+        if self.record["state"] == "verification_failed":
+            raise ValueError("The saved verification failed. Inspect its result before advancing")
         if self.record["state"] == "interrupted":
             raise ValueError("The recovery verification was interrupted. Inspect its receipt before repeating it")
         return {
