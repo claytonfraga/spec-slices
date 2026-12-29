@@ -12,11 +12,11 @@ associate executable checks with that action.
 
 | Choose a release | What you get |
 |---|---|
-| [0.6.9 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.9) | Adds [typed evidence gates](#evaluate-a-typed-evidence-gate-offline) and revalidatable receipts. Keeps recoverable unit resumes, TLC and Spec Kit support, closure preflight and hybrid budgets. Use this for the walkthrough below. |
+| [0.6.10 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.10) | Uses the active harness model for context budgets. Supports Pi, Codex and host snapshots. Retains [typed evidence gates](#evaluate-a-typed-evidence-gate-offline) and recovery. |
 
 For new installations use the [stable release](https://github.com/claytonfraga/spec-slices/releases/latest).
 
-Spec Slices 0.6.9 applies the bundled requirements policy by default in
+Spec Slices 0.6.10 applies the bundled requirements policy by default in
 Spec Kit and Pi. It keeps existing project Markdown and identifiers, links
 observable acceptance criteria to sources and evidence, and checks objective
 readiness and completion. The policy works offline from the installed
@@ -119,7 +119,7 @@ From a project with a task list, a configured model and a running local
 tokenizer, install the default release once and start Pi.
 
 ```sh
-pi install npm:@claytonfraga/spec-slices@0.6.9
+pi install npm:@claytonfraga/spec-slices@0.6.10
 pi list
 pi
 ```
@@ -129,7 +129,7 @@ work. The [full walkthrough](docs/pi-workflow.md) covers the first run,
 approval of executable checks, interruption and recovery.
 
 ```text
-Use Spec Slices 0.6.9 to inspect the current project and the first open
+Use Spec Slices 0.6.10 to inspect the current project and the first open
 unit now. Prepare missing verification plans using the acceptance criteria.
 Follow the constitution, specification and plan. Implement one unit at a
 time, run its checks, resolve failures and record evidence. Complete each
@@ -144,7 +144,7 @@ The scheduler command `/slice-run` requests a single increment.
 
 ## Which command should I use?
 
-The following table describes 0.6.9. The `/speckit.*` commands require the
+The following table describes 0.6.10. The `/speckit.*` commands require the
 project's Spec Kit integration. The Pi adapter supplies `/slice-verify`, `/slice-run` and the model tool
 `spec_slices_resume` for structured recovery during queue work.
 
@@ -160,7 +160,7 @@ project's Spec Kit integration. The Pi adapter supplies `/slice-verify`, `/slice
 | Prepare for a tool that parses whole Markdown files | `/speckit.spec-slices.restore` | Reassembles the managed documents offline, preserving edits |
 
 These commands describe the requests made by the Pi prompts. Plain CLI task selectors read the queue.
-In 0.6.9, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
+In 0.6.10, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
 on the selected unit. To inspect a task without asking an agent to implement
 it, use the terminal commands in the [example](#before-and-after-one-task).
 
@@ -304,7 +304,7 @@ evidence. A lookup can miss an exception that uses different wording.
 
 ### Install by name from the publisher's catalog
 
-The [Spec Slices catalog](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.9/catalog.json)
+The [Spec Slices catalog](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.10/catalog.json)
 contains one pinned release and the SHA-256 digest of its ZIP. Use this
 alternative to direct installation if you want Spec Kit to find the
 extension by name. Review the catalog and archive first. Registering
@@ -312,14 +312,14 @@ this URL as an installation source trusts its publisher for this project.
 Keep the community catalog discovery-only.
 
 ```sh
-specify extension catalog add https://github.com/claytonfraga/spec-slices/releases/download/v0.6.9/catalog.json --name spec-slices --priority 1 --install-allowed
+specify extension catalog add https://github.com/claytonfraga/spec-slices/releases/download/v0.6.10/catalog.json --name spec-slices --priority 1 --install-allowed
 specify extension search spec-slices
 specify extension add spec-slices
 ```
 
 Check that the search result identifies the expected publisher and version.
 The catalog URL is version-specific. Future releases require a new URL.
-The [npm package](https://www.npmjs.com/package/@claytonfraga/spec-slices/v/0.6.9)
+The [npm package](https://www.npmjs.com/package/@claytonfraga/spec-slices/v/0.6.10)
 uses the same slicing engine.
 
 ### Install directly from the release archive
@@ -330,7 +330,7 @@ the target Spec Kit project, run the installation command and confirm the
 source when prompted.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.9/spec-slices-0.6.9.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.10/spec-slices-0.6.10.zip
 specify extension info spec-slices
 ```
 
@@ -393,7 +393,7 @@ produce smaller pages and cannot guarantee exact counts for arbitrary
 tokenizers. No remote tokenization request or model download is made.
 Refresh a review after switching model, window or tokenizer.
 
-The installation URL above pins the 0.6.9 release. Check the installed scripts
+The installation URL above pins the 0.6.10 release. Check the installed scripts
 and Pi adapter against their release or Git revision when troubleshooting.
 
 ### Task units and Pi
@@ -409,7 +409,7 @@ pi list
 The npm tarball bundles the Python modules needed by the extension.
 Provide Python 3.10+ for review. No npm
 login is needed for public installation. To pin this release, use
-`pi install npm:@claytonfraga/spec-slices@0.6.9` for the default release. Use one adapter at a time.
+`pi install npm:@claytonfraga/spec-slices@0.6.10` for the default release. Use one adapter at a time.
 Move any manually copied `spec-slices.ts` out of Pi's extensions directory
 before restarting Pi. Keep the Spec Kit ZIP if you use its commands and hooks.
 
@@ -418,7 +418,7 @@ dependencies in the environment used to launch Pi.
 
 ```sh
 python3 -m pip install 'markdown-it-py>=3,<5'
-pi install git:github.com/claytonfraga/spec-slices@v0.6.9
+pi install git:github.com/claytonfraga/spec-slices@v0.6.10
 ```
 
 For a manual adapter installation, start from the target repository root
@@ -672,7 +672,7 @@ uses editable parts, restore the complete documents first as described
 below. From the target project root, run
 
 ```sh
-specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.9/spec-slices-0.6.9.zip
+specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.10/spec-slices-0.6.10.zip
 specify extension info spec-slices
 ```
 
@@ -680,7 +680,7 @@ specify extension info spec-slices
 
 Follow the [worked example](docs/pi-workflow.md#configure-checks-before-relying-on-automatic-verification)
 to connect two units to tests, inspect the plan, approve it and advance to
-parent review. These checks are available in the 0.6.9 release.
+parent review. These checks are available in the 0.6.10 release.
 
 | Field in `specs/<feature>/unit-checks.json` | Meaning |
 |---|---|
