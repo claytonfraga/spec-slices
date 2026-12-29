@@ -20,10 +20,10 @@ from markdown_it import MarkdownIt
 
 if __package__:
     from .console import Console
-    from . import layout, harness, units, budget, task_order, profiles
+    from . import layout, harness, units, budget, task_order, profiles, elements
 else:
     from console import Console
-    import layout, harness, units, budget, task_order, profiles
+    import layout, harness, units, budget, task_order, profiles, elements
 
 
 class LocalOnly(HTTPRedirectHandler):
@@ -65,39 +65,9 @@ def endpoint(url, requested=None, *, pi_local=False):
     return models[0], window, count
 
 
-def boundaries(data):
-    # Map CommonMark line numbers back to original bytes, preserving CRLF.
-    offsets = [0] + [m.end() for m in re.finditer(rb"\r\n?|\n", data)]
-    tokens = MarkdownIt("commonmark").enable("table").parse(data.decode())
-    starts = {0, len(data)}
-    for token in tokens:
-        if token.map and (token.level == 0 or (token.level == 1 and token.type == "list_item_open")):
-            starts.add(offsets[token.map[0]])
-    return sorted(starts)
-
-
 def split(raw, cap, count):
-    # Prefer the largest fitting prefix. Never cut tables, top-level list items or fences.
-    points = boundaries(raw)
-    i = 0
-    while i < len(points) - 1:
-        # Bound the probes locally before bisecting the last interval.
-        best = i + 1
-        high = best
-        while count(raw[points[i]:points[high]]) <= cap:
-            best = high
-            if high == len(points) - 1:
-                break
-            high = min(len(points) - 1, i + 2 * (high - i))
-        low = best + 1
-        while low < high:
-            mid = (low + high) // 2
-            if count(raw[points[i]:points[mid]]) <= cap:
-                best, low = mid, mid + 1
-            else:
-                high = mid
-        yield points[i], points[best]
-        i = best
+    for start, end, _, _ in elements.plan(raw, lambda a, b, *_: count(raw[a:b]) <= cap):
+        yield start, end
 
 
 def digest(data):
@@ -111,14 +81,14 @@ def sources():
             yield path
 
 
-def generate(model, window, count, used=None, reserve=None, query=None, validate=None, inputs=sources, ceiling=None, progress=None, task_pages=False, percent=False):
+def generate(model, window, count, used=None, reserve=None, query=None, validate=None, inputs=sources, ceiling=None, progress=None, task_pages=False, percent=False, page_label=None):
     if window <= 0 or used is not None and used < 0:
         raise ValueError("Invalid window or usage")
     reserve = reserve if reserve is not None else window // 3
     if not 0 <= reserve < window:
         raise ValueError("Invalid reserve")
     budget = None if used is None else max(0, window - used - reserve)
-    cap = ceiling if percent and ceiling else max(1, (window - reserve) // 16)
+    cap = ceiling if (percent or page_label) and ceiling else max(1, (window - reserve) // 16)
     if budget and budget >= 128:
         cap = min(cap, budget)
     if ceiling is not None:
@@ -146,6 +116,7 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
     manifest = dict(model=model, window=window, used=used, reserve=reserve,
                     available=budget, cap=cap, files={})
     matches = []
+    page_number = 1
     for index, path in enumerate(files, 1):
         if progress:
             progress(f"Indexing {index}/{len(files)} | {path}")
@@ -157,11 +128,21 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
                 sizes[key] = count(block)
             return sizes[key]
         parts = []
-        segments = [(0, len(raw))]
+        forced = []
         if task_pages and path.name == "tasks.md":
-            segments = units.ranges(raw, MarkdownIt("commonmark").enable("table"), path)
-        for start, end in ((a + i, a + j) for a, b in segments
-                           for i, j in split(raw[a:b], cap, measure)):
+            forced = [a for a, _ in units.ranges(raw, MarkdownIt("commonmark").enable("table"), path) if a]
+
+        def fits(a, b, left, right):
+            block = raw[a:b]
+            if not page_label:
+                return measure(block) <= cap
+            page = dict(source=str(path), start=a, end=b, continued=left, continues=right)
+            return (measure(page_label(page, page_number) + block) <= cap and
+                    measure(layout.decorate(block, len(parts)+1, left, right)) <= cap)
+
+        for start, end, left, right in elements.plan(raw, fits, forced, bool(page_label)):
+            if page_label and not fits(start, end, left, right):
+                raise ValueError(f"Block exceeds budget in {path} at byte {start}")
             block = raw[start:end]
             target = out / (digest(block) + ".md")
             if target.is_symlink():
@@ -173,7 +154,12 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
             n = measure(block)
             entry = dict(path=str(target), start=start, end=end, tokens=n,
                          oversized=n > cap, sha256=digest(block))
+            if left:
+                entry["continued"] = True
+            if right:
+                entry["continues"] = True
             parts.append(entry)
+            page_number += 1
             if query and query in block.decode():
                 matches.append(dict(source=str(path), **entry))
         if b"".join(Path(p["path"]).read_bytes() for p in parts) != raw:
@@ -217,7 +203,12 @@ def select(result, count, limit, validate=None):
         data = obj.read_bytes()
         if obj.is_symlink() or digest(data) != part["sha256"]:
             raise ValueError("Damaged object")
-        chunks.append(f"--- {source} [{part['start']}:{part['end']}] ---\n{data.decode()}")
+        links = ""
+        if part.get("continued"):
+            links += f" prev:end={part['start']}"
+        if part.get("continues"):
+            links += f" next:start={part['end']}"
+        chunks.append(f"--- {source} [{part['start']}:{part['end']}]{links} ---\n{data.decode()}")
     text = "\n".join(chunks)
     if count(text.encode()) > limit:
         raise ValueError("Selection exceeds budget. Narrow the query or start a fresh context.")

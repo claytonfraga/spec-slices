@@ -19,6 +19,8 @@ const guidance = [
   join(process.cwd(), ".specify/extensions/spec-slices/guidance/requirements.md"),
 ].find(existsSync) ?? join(dirname(script), "../guidance/requirements.md")
 const guidanceText = existsSync(guidance) ? readFileSync(guidance, "utf8") : ""
+const continuation = "Follow prev:N and next:N with --page N in the same review or Prev and Next in numbered files. " +
+  "Use the active model to check meaning and exceptions across each complete relevant element in source order. Preserve navigation during edits. "
 const conflict = "On a closure conflict stop, show both sources and ask the user to resolve the queue or release classification. Never bypass acceptance. "
 const resume = "python3 '" + script.replaceAll("'", "'\\''") + "' --task resume"
 const readTools = ["read", "find", "grep", "ls"]
@@ -355,7 +357,7 @@ export default function (pi: ExtensionAPI) {
     try {
       update(ctx)
       const result = await dispatch(pi, ctx)
-      return result + "\nRespect project rules and preserve work in progress. " +
+      return result + "\nRespect project rules and preserve work in progress. " + continuation +
         "Apply the installed requirements policy at " + guidance + " by default, using only the relevant guidance for each active unit. " +
         "Verify evidence against the selected requirements and honor requirements.acceptance_automation (default required). " +
         "Deliver one usable increment at a time. Validate existing evidence before resuming. " +
@@ -441,7 +443,7 @@ export default function (pi: ExtensionAPI) {
     return {
       systemPrompt: event.systemPrompt +
         "\nWhen asked to implement the Spec Slices queue, use spec_slices_resume for structured automatic context recovery. " +
-        "If this tool is unavailable, run " + resume + ". " + conflict +
+        "If this tool is unavailable, run " + resume + ". " + conflict + continuation +
         "Supply after and evidence to the tool for a verified prior unit, or use the matching CLI flags if the tool is unavailable. " +
         "Approved unit checks run automatically on that resume. If a check fails, inspect its result before continuing. " +
         "Work on one unit at a time and record its check, evidence and next ID. " +

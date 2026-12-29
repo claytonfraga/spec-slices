@@ -6,7 +6,9 @@ From the workspace root execute the following shell command and check its exit s
     python3 .specify/extensions/spec-slices/scripts/slices.py --restore
 
 This reassembles all managed documents from the current parts, including
-edits. Stop on failure. Never replace a modified index by hand. Report the
+edits. Restoration validates and strips generated Prev and Next navigation
+before reassembling source bytes. Never concatenate numbered files by hand.
+Stop on failure. Never replace a modified index by hand. Report the
 number of restored documents. Resume the calling workflow if any. Keep the
 documents intact while native tools need them. After an implementation
 workflow finishes, use speckit.spec-slices.sync to publish fresh indexes.

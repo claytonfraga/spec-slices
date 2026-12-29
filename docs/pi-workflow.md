@@ -1,4 +1,4 @@
-# Develop a project with Pi and Spec Slices 0.6.10
+# Develop a project with Pi and Spec Slices 0.6.11
 
 Run `/slice-budget explain` before starting work. Existing projects with `limit` keep fixed mode. To use the percentage defaults, set `"budget":{"mode":"percent"}` in `.specify/spec-slices.json`. See [context budget](https://github.com/claytonfraga/spec-slices/blob/release/0.6/README.md#context-budget).
 
@@ -7,7 +7,7 @@ action and its check within that task. For example, returning a library book
 and issuing a receipt can be two units of one task. The original task still
 owns the acceptance criteria. Pi can implement the changes, run checks and
 update the queue. Spec Slices supplies the current work order and runs checks
-that the project has configured. Version 0.6.10 also applies the bundled
+that the project has configured. Version 0.6.11 also applies the bundled
 requirements policy in Spec Slices prompts, queue commands and their scheduled
 workers, linking observable criteria to sources and revision-relevant
 evidence. It does not alter unrelated Pi conversations. Its installed copy
@@ -34,7 +34,7 @@ pi --list-models
 npm dist-tag ls @claytonfraga/spec-slices
 ```
 
-For a new Pi installation, run `pi install npm:@claytonfraga/spec-slices@0.6.10`.
+For a new Pi installation, run `pi install npm:@claytonfraga/spec-slices@0.6.11`.
 If another adapter is active, keep one copy and restart Pi. With the default
 user-level npm installation, the terminal commands below use this path:
 
@@ -68,6 +68,17 @@ Start `pi` in this folder. To select a model explicitly use the names
 from `pi --list-models`, for example
 `pi --provider llama-local-8080 --model Qwen4-35B-A3B` if listed.
 
+## Read across pages
+
+Check the active model in `/slice-budget explain`. If a passage starts
+or ends on another page, follow `prev:N` and `next:N` in the source label
+with `python3 "$SLICES" --page N --review-id "$ID"`. Substitute the linked
+number and retain the current review ID. In editable Markdown, follow
+**Prev** and **Next** at the top. Keep the generated line and separator
+unchanged. Review all relevant fragments in source order with the active
+model. Include governing rules and exceptions before deciding whether a
+criterion is satisfied. If a fragment is missing, report which one.
+
 ## One prompt for the whole queue
 
 Paste this as a normal message in Pi. It requests an initial action, a
@@ -75,8 +86,11 @@ repeated development cycle and a stopping condition. It works across
 projects because the queue supplies the task IDs and technical details.
 
 ```text
-Use Spec Slices 0.6.10. Inspect the current project state and the first
+Use Spec Slices 0.6.11. Inspect the current project state and the first
 open unit now. Follow the project's constitution, specification and plan.
+Follow prev:N and next:N within the same review or Prev and Next in
+numbered files. Read the complete relevant element in source order and
+check its meaning and exceptions with the active model.
 Check the pending units for missing verification plans. Prepare focused
 checks from their acceptance criteria and respect local approval rules.
 
@@ -94,9 +108,12 @@ failed check, the evidence path and the exact action needed to resume.
 ### Portuguese prompt for Pi
 
 ```text
-Use o Spec Slices 0.6.10. Consulte agora o estado do projeto e a primeira
-unidade pendente. Siga a constituição, a especificação e o plano. Prepare
-as verificações estruturadas que faltam com base nos critérios de aceite,
+Use o Spec Slices 0.6.11. Consulte agora o estado do projeto e a primeira
+unidade pendente. Siga a constituição, a especificação e o plano.
+Siga prev:N e next:N na mesma revisão ou Prev e Next nos arquivos
+numerados. Leia o elemento completo na ordem da fonte. Use o modelo
+ativo para conferir seu significado e as exceções aplicáveis.
+Prepare as verificações estruturadas que faltam com base nos critérios de aceite,
 respeitando as aprovações do projeto.
 
 Implemente uma unidade por vez. Execute as verificações, corrija as falhas
@@ -192,8 +209,8 @@ python3 "$SLICES" --task resume --after T010.2 --evidence reports/receipt-1.json
 
 Expect `review_parent: true`. Review both units, the original task and its
 regression and acceptance requirements. Follow the project's process to
-mark the source checkbox complete. For indexed documents use the path in
-`sources` and refresh with `--review` after editing. Then call `--task resume`
+mark the source checkbox complete. For indexed documents check all paths in
+`sources`, update the checkbox where it appears and refresh with `--review` after editing. Then call `--task resume`
 again. The library example now returns T011.
 
 **Scope of the automatic check.** Only the ID named by `--after` runs.
@@ -250,8 +267,8 @@ If you cannot run that operation, quote the exact error or restriction.
 
 ## Queue conflicts
 
-Version 0.6.10 checks declared closure dependencies before resuming. If a conflict appears, show the user both sources and ask which order or release classification is intended. See the [offline check](https://github.com/claytonfraga/spec-slices/blob/v0.6.10/README.md#check-the-closure-order-offline).
+Version 0.6.11 checks declared closure dependencies before resuming. If a conflict appears, show the user both sources and ask which order or release classification is intended. See the [offline check](https://github.com/claytonfraga/spec-slices/blob/v0.6.11/README.md#check-the-closure-order-offline).
 
 ## TLC projects
 
-Select `--feature .specs/features/NAME` for a TLC queue. Inspect `--task resume` and honor native approvals before executing work. [TLC slicing and limits](https://github.com/claytonfraga/spec-slices/blob/v0.6.10/README.md#slice-tlc-specifications).
+Select `--feature .specs/features/NAME` for a TLC queue. Inspect `--task resume` and honor native approvals before executing work. [TLC slicing and limits](https://github.com/claytonfraga/spec-slices/blob/v0.6.11/README.md#slice-tlc-specifications).

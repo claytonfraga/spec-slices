@@ -26,6 +26,18 @@ are missing, and `PENDING_SOURCE` when authority for a target is missing. State
 recurrence only when a source requires a recurring activity. Never infer a
 schedule from an isolated task, duration or sample count.
 
+## Reading a complete element
+
+For each relevant element, follow `prev:N` and `next:N` using `--page N`
+with the same review ID. In physical parts follow the generated Prev and
+Next links. Avoid repeated reads and preserve the source order. Check the
+budget before every page. Keep the navigation line and blank separator
+intact during edits. Use the active model to interpret the complete element,
+its constraints, exceptions and links to governing sources. Byte equality
+and successful delivery establish no semantic judgment. If an essential
+fragment is missing, identify the gap and leave the affected obligation
+pending.
+
 ## Specification
 
 For a functional obligation, state the actor or system, event, relevant

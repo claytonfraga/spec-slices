@@ -38,6 +38,13 @@ relevance. Do not load every page by default.
 
        python3 .specify/extensions/spec-slices/scripts/slices.py --page N --review-id ID
 
+   A label containing `prev:N` or `next:N` connects fragments of an element.
+   Follow both directions with --page N and the same review ID. Skip pages
+   already read. In physical files follow Prev and Next. Read the complete
+   relevant element in source order. Use the active model to check meaning,
+   conditions and exceptions against governing sources. If a fragment
+   cannot be read, report the gap and leave that judgment pending.
+
 4. Check --status --review-id ID for emitted and remaining page numbers.
    Emission records successful output only. It cannot prove comprehension.
 
@@ -50,12 +57,13 @@ relevance. Do not load every page by default.
 Treat missing usage as unknown. Check remaining context before each read.
 If sources, settings or the review change, refresh the menu and reassess
 coverage. Never rely on stale pages. The original paths of divided documents are generated indexes.
-Edit only the linked parts and refresh after edits. Never edit the index.
+Edit only source text in the linked parts and refresh after edits.
+Preserve the generated index, navigation links and their blank separator.
 Before a native parser or generator needs full files, use
 speckit.spec-slices.restore. Review again after that operation. Resume that workflow after the hook.
 
 For a single task use speckit.spec-slices.task with the ID or next.
-Only edit the task in the source part returned by --task.
+Inspect all source paths returned by --task and edit only the selected task.
 
 ## Requirements policy during Spec Kit lifecycle hooks
 

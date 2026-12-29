@@ -178,9 +178,9 @@ class ReviewCLI(unittest.TestCase):
         self.window //= 2
         self.invoke("--page", 1, *self.ref, reject=True)
 
-    def test_indivisible_block_rejected(self):
+    def test_impossible_navigation_budget_rejected(self):
         self.tasks.write_text("```\n" + "x" * 400 + "\n```\n")
-        self.invoke("--review", "--limit", 200, reject=True)
+        self.invoke("--review", "--limit", 48, reject=True)
 
     def test_page_needs_review_id(self):
         self.invoke("--page", 1, reject=True)

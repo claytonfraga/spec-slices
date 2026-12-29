@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.11
+
+- Preserve complete Markdown elements when they fit. Link oversized elements across review pages and editable files in both directions.
+- Keep navigation separate from source bytes, task offsets and hashes. Validate continuation links on read and restoration. Read existing v1 indexes and emit v2 only for documents with continuations.
+- Guide the active model through all parts of a relevant element before it evaluates meaning, exceptions and acceptance criteria.
+
 ## 0.6.10
 
 - Read the active Codex session window and last usage. Accept host snapshots and remote Pi sessions without a local model server.
