@@ -24,11 +24,14 @@ assert(!readme.includes("](docs/pi-workflow.md"));
 const adapter = await import(manifest.pi.extensions[0]);
 const hooks = new Map();
 const commands = new Set();
+const tools = new Set();
 adapter.default({
   registerCommand: (name) => { commands.add(name); },
+  registerTool: ({ name }) => { tools.add(name); },
   on: (name, fn) => hooks.set(name, fn)
 });
 assert(commands.has("slice-run"));
+assert(tools.has("spec_slices_resume"));
 assert(commands.has("slice-budget"));
 assert(commands.has("slice-verify"));
 const response = hooks.get("before_agent_start")({
@@ -42,3 +45,4 @@ JS
 test -s "extension/scripts/profiles.py"
 test -s "extension/scripts/tlc.py"
 test -s "extension/scripts/task_order.py"
+test -s "extension/scripts/recovery.py"

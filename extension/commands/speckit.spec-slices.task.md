@@ -9,7 +9,12 @@ Default to next. Run from the workspace root, substituting the selector for ID.
 
     python3 .specify/extensions/spec-slices/scripts/slices.py --task ID
 
-Use resume for the first action and check of the first open task.
+Use resume for the first action and check of the first open task. Prefer the
+host's structured `spec_slices_resume` tool when available. With the CLI, keep
+the exit status intact. Exit 75 with `awaiting_context_recovery` identifies a
+recoverable attempt. Follow the host's recovery capabilities and use a new
+measurement for the same attempt. Continue independent work if the host cannot
+recover context.
 For an interrupted run, verify that the evidence still matches the current
 task, checks and source revision. If all units through T010.1 have passed,
 use the actual unit ID and a quoted project-relative file path:

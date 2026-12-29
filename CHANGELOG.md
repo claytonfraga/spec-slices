@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.8
+
+- Treat context pressure during a unit resume as a recoverable state with a dedicated exit status, a saved attempt and budget diagnostics (#20).
+- Add a structured Pi resume tool that uses native compaction, measures fresh context and retries the same work order once. Keep the unit verification and acceptance checks in force.
+- Publish a host-independent recovery contract and test it through the real Pi lifecycle with a local model fixture.
+
 ## 0.6.7
 
 - Add a TLC document reader and explicit feature selection across profiles (#11). Keep native TLC files intact and use the shared context budget, lossless slicing engine and closure checks.

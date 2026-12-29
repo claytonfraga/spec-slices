@@ -12,11 +12,11 @@ associate executable checks with that action.
 
 | Choose a release | What you get |
 |---|---|
-| [0.6.7 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.7) | Adds TLC document support to the [closure preflight](#check-the-closure-order-offline) released in 0.6.6. Keeps hybrid context budgets, approved unit verification and the Pi workflow guide. Use this for the walkthrough below. |
+| [0.6.8 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.8) | Adds [recoverable unit resumes](#recover-a-context-constrained-resume) to the stable line. Keeps TLC and Spec Kit support, closure preflight, hybrid budgets and approved unit verification. Use this for the walkthrough below. |
 
 For new installations use the [stable release](https://github.com/claytonfraga/spec-slices/releases/latest).
 
-Spec Slices 0.6.7 applies the bundled requirements policy by default in
+Spec Slices 0.6.8 applies the bundled requirements policy by default in
 Spec Kit and Pi. It keeps existing project Markdown and identifiers, links
 observable acceptance criteria to sources and evidence, and checks objective
 readiness and completion. The policy works offline from the installed
@@ -119,7 +119,7 @@ From a project with a task list, a configured model and a running local
 tokenizer, install the default release once and start Pi.
 
 ```sh
-pi install npm:@claytonfraga/spec-slices@0.6.7
+pi install npm:@claytonfraga/spec-slices@0.6.8
 pi list
 pi
 ```
@@ -129,7 +129,7 @@ work. The [full walkthrough](docs/pi-workflow.md) covers the first run,
 approval of executable checks, interruption and recovery.
 
 ```text
-Use Spec Slices 0.6.7 to inspect the current project and the first open
+Use Spec Slices 0.6.8 to inspect the current project and the first open
 unit now. Prepare missing verification plans using the acceptance criteria.
 Follow the constitution, specification and plan. Implement one unit at a
 time, run its checks, resolve failures and record evidence. Complete each
@@ -144,9 +144,9 @@ The scheduler command `/slice-run` requests a single increment.
 
 ## Which command should I use?
 
-The following table describes 0.6.7. The `/speckit.*` commands require the
-project's Spec Kit integration. The Pi adapter supplies `/slice-verify`
-and `/slice-run`.
+The following table describes 0.6.8. The `/speckit.*` commands require the
+project's Spec Kit integration. The Pi adapter supplies `/slice-verify`, `/slice-run` and the model tool
+`spec_slices_resume` for structured recovery during queue work.
 
 | Goal | Pi command | What changes |
 |---|---|---|
@@ -160,9 +160,50 @@ and `/slice-run`.
 | Prepare for a tool that parses whole Markdown files | `/speckit.spec-slices.restore` | Reassembles the managed documents offline, preserving edits |
 
 These commands describe the requests made by the Pi prompts. Plain CLI task selectors read the queue.
-In 0.6.7, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
+In 0.6.8, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
 on the selected unit. To inspect a task without asking an agent to implement
 it, use the terminal commands in the [example](#before-and-after-one-task).
+
+## Recover a context-constrained resume
+
+A host can call the existing resume CLI directly as a subprocess. Provide a
+stable opaque `--context-session` value for the current authorized work,
+keep stdout and stderr separate, and preserve the exit status. Avoid a shell
+pipeline that replaces the subprocess status with a filter's status.
+
+1. Exit **75** with a JSON line on stderr and
+   `status: "awaiting_context_recovery"` identifies context pressure.
+   The event includes an attempt ID, the selected unit, the evidence,
+   the source revision and the available budget. The CLI saves the pending
+   work in its private verification state directory.
+2. If the host supports compacting or handing off a session, use its
+   native mechanism and correlate the result with this attempt. Report
+   the reason supplied by the host when available. A missing measurement
+   remains unknown.
+3. After a fresh measurement, retry the same selectors with
+   `--retry-context ATTEMPT` and the measured `--used` value or the host
+   adapter's current telemetry. The CLI revalidates the workspace, queue,
+   evidence, approval, declared inputs and revision. Successful checks
+   from the same recovery are reusable without running them twice.
+4. Limit automated recovery to one attempt per incident. For insufficient
+   recovery, package limits or changed evidence, preserve the saved work
+   and report the specific impediment. The caller may continue independent
+   work. Recovery preserves all verification and acceptance requirements.
+
+Example subprocess arguments, with values supplied by the host:
+
+```sh
+python3 "$SLICES" --quiet --task resume --after T045.4 \
+  --evidence reports/receipt.json --context-session "$SESSION" \
+  --retry-context "$ATTEMPT" --used "$MEASURED_TOKENS"
+```
+
+The shipped Pi adapter implements usage observation, compaction events,
+safe compaction requests and automatic retry through `spec_slices_resume`.
+Other harnesses can use the CLI contract and declare their available
+capabilities. A plain shell invocation receives the same recoverable status
+and still requires an adapter to request host operations. Selecting or
+recovering an item does not close the parent task.
 
 ## Why divide a specification?
 
@@ -263,7 +304,7 @@ evidence. A lookup can miss an exception that uses different wording.
 
 ### Install by name from the publisher's catalog
 
-The [Spec Slices catalog](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.7/catalog.json)
+The [Spec Slices catalog](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.8/catalog.json)
 contains one pinned release and the SHA-256 digest of its ZIP. Use this
 alternative to direct installation if you want Spec Kit to find the
 extension by name. Review the catalog and archive first. Registering
@@ -271,14 +312,14 @@ this URL as an installation source trusts its publisher for this project.
 Keep the community catalog discovery-only.
 
 ```sh
-specify extension catalog add https://github.com/claytonfraga/spec-slices/releases/download/v0.6.7/catalog.json --name spec-slices --priority 1 --install-allowed
+specify extension catalog add https://github.com/claytonfraga/spec-slices/releases/download/v0.6.8/catalog.json --name spec-slices --priority 1 --install-allowed
 specify extension search spec-slices
 specify extension add spec-slices
 ```
 
 Check that the search result identifies the expected publisher and version.
 The catalog URL is version-specific. Future releases require a new URL.
-The [npm package](https://www.npmjs.com/package/@claytonfraga/spec-slices/v/0.6.7)
+The [npm package](https://www.npmjs.com/package/@claytonfraga/spec-slices/v/0.6.8)
 uses the same slicing engine.
 
 ### Install directly from the release archive
@@ -289,7 +330,7 @@ the target Spec Kit project, run the installation command and confirm the
 source when prompted.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.7/spec-slices-0.6.7.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.8/spec-slices-0.6.8.zip
 specify extension info spec-slices
 ```
 
@@ -310,7 +351,7 @@ adapter features. Other harnesses can call the CLI with an explicit tokenizer
 and context budget. The local tokenizer may report a different count for a
 model used by another harness.
 
-The installation URL above pins the 0.6.7 release. Check the installed scripts
+The installation URL above pins the 0.6.8 release. Check the installed scripts
 and Pi adapter against their release or Git revision when troubleshooting.
 
 ### Task units and Pi
@@ -326,7 +367,7 @@ pi list
 The npm tarball bundles the Python modules needed by the extension.
 Provide Python 3.10+ and a supported local tokenizer for review. No npm
 login is needed for public installation. To pin this release, use
-`pi install npm:@claytonfraga/spec-slices@0.6.7` for the default release. Use one adapter at a time.
+`pi install npm:@claytonfraga/spec-slices@0.6.8` for the default release. Use one adapter at a time.
 Move any manually copied `spec-slices.ts` out of Pi's extensions directory
 before restarting Pi. Keep the Spec Kit ZIP if you use its commands and hooks.
 
@@ -335,7 +376,7 @@ dependencies in the environment used to launch Pi.
 
 ```sh
 python3 -m pip install 'markdown-it-py>=3,<5'
-pi install git:github.com/claytonfraga/spec-slices@v0.6.7
+pi install git:github.com/claytonfraga/spec-slices@v0.6.8
 ```
 
 For a manual adapter installation, start from the target repository root
@@ -590,7 +631,7 @@ uses editable parts, restore the complete documents first as described
 below. From the target project root, run
 
 ```sh
-specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.7/spec-slices-0.6.7.zip
+specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.8/spec-slices-0.6.8.zip
 specify extension info spec-slices
 ```
 
@@ -598,7 +639,7 @@ specify extension info spec-slices
 
 Follow the [worked example](docs/pi-workflow.md#configure-checks-before-relying-on-automatic-verification)
 to connect two units to tests, inspect the plan, approve it and advance to
-parent review. These checks are available in the 0.6.7 release.
+parent review. These checks are available in the 0.6.8 release.
 
 | Field in `specs/<feature>/unit-checks.json` | Meaning |
 |---|---|

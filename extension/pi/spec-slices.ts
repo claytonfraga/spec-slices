@@ -171,6 +171,182 @@ export default function (pi: ExtensionAPI) {
       used: used != null && Number.isSafeInteger(used) && used >= 0 ? used : null,
     })
   }
+  type ResumeInput = { after?: string, evidence?: string, feature?: string }
+  type Recovery = {
+    attempt: string, input: ResumeInput, session: string, startingCompaction: number,
+    retryStarted: boolean, requested: boolean, notice: string,
+  }
+  let pending: Recovery | undefined
+  const stopped = new Set<string>()
+  let compaction = 0
+  let reason = "unknown"
+  function usage(ctx: ExtensionContext) {
+    const measured = ctx.getContextUsage?.()?.tokens
+    return typeof measured === "number" && Number.isSafeInteger(measured) && measured >= 0 ? measured : null
+  }
+  const session = (ctx: ExtensionContext) => {
+    const id = ctx.sessionManager?.getSessionId()
+    if (!id || !ctx.model || !ctx.isProjectTrusted?.()) return undefined
+    return createHash("sha256").update(JSON.stringify(
+      [realpathSync(ctx.cwd), id, ctx.model.provider, ctx.model.id, ctx.model.baseUrl])).digest("hex")
+  }
+
+  function clearRecovery() { pending = undefined }
+  function contextNotice(ctx: ExtensionContext, status: string, recovery?: Recovery) {
+    return JSON.stringify({
+      status, attempt: recovery?.attempt,
+      compaction_reason: recovery && recovery.startingCompaction !== compaction ? reason : "unknown",
+      capabilities: { observe_usage: typeof ctx.getContextUsage === "function", observe_compaction: true,
+        request_compaction: typeof ctx.compact === "function",
+        replace_session: false },
+    })
+  }
+  async function invokeResume(input: ResumeInput, ctx: ExtensionContext, id: string, signal?: AbortSignal, attempt?: string) {
+    update(ctx)
+    const argv = [script, "--quiet", "--task", "resume", "--context-session", id]
+    if (input.after && input.evidence) argv.push("--after", input.after, "--evidence", input.evidence)
+    if (input.feature) argv.push("--feature", input.feature)
+    const measured = usage(ctx)
+    if (measured !== null) argv.push("--used", String(measured))
+    if (attempt) argv.push("--retry-context", attempt)
+    const result = await pi.exec("python3", argv, {
+      cwd: ctx.cwd, signal: signal ?? ctx.signal, timeout: 360000, maxBuffer: 65536,
+    })
+    if (result.killed || result.truncated) throw Error("Spec Slices resume stopped or output was truncated.")
+    return result
+  }
+  function pressure(result: Awaited<ReturnType<typeof invokeResume>>) {
+    if (result.code !== 75) return undefined
+    const notice = result.stderr.trim().split("\n").at(-1)
+    if (!notice) return undefined
+    try {
+      const state = JSON.parse(notice)
+      if (state.status === "awaiting_context_recovery" && /^[a-f0-9]{64}$/.test(state.attempt))
+        return { attempt: state.attempt as string, notice }
+    } catch { /* An unstructured failure does not authorize recovery. */ }
+  }
+  async function retry(ctx: ExtensionContext, signal?: AbortSignal) {
+    const recovery = pending
+    const used = usage(ctx)
+    if (!recovery || recovery.retryStarted || recovery.startingCompaction === compaction ||
+        used === null || signal?.aborted || ctx.signal?.aborted || session(ctx) !== recovery.session) return
+    recovery.retryStarted = true
+    try {
+      const result = await invokeResume(recovery.input, ctx, recovery.session, signal, recovery.attempt)
+      if (pending !== recovery || session(ctx) !== recovery.session || signal?.aborted || ctx.signal?.aborted) return
+      if (result.code === 0) return contextNotice(ctx, "context_recovered", recovery) + "\n" + result.stdout.trim()
+      stopped.add(recovery.attempt)
+      return contextNotice(ctx, "context_recovery_stopped", recovery) + "\n" + result.stderr.trim() +
+        "\n" + result.stdout.trim() + "\nContinue independent work when available."
+    } catch (error) {
+      if (signal?.aborted || ctx.signal?.aborted) return
+      stopped.add(recovery.attempt)
+      return contextNotice(ctx, "context_recovery_stopped", recovery) + "\n" + String(error)
+    } finally {
+      if (pending === recovery) clearRecovery()
+    }
+  }
+
+  // The actual schema is JSON Schema. Pi validates it before invoking the tool.
+  const resumeParameters = {
+    type: "object", additionalProperties: false,
+    properties: {
+      after: { type: "string", minLength: 1, maxLength: 80 },
+      evidence: { type: "string", minLength: 1, maxLength: 1024 },
+      feature: { type: "string", minLength: 1, maxLength: 256 },
+    },
+  }
+  pi.registerTool?.({
+    name: "spec_slices_resume",
+    label: "Spec Slices resume",
+    description: "Read the first Spec Slices unit or resume after a verified unit. Supply both after and evidence or neither. Use this tool instead of a shell pipeline for queue advances. A context-recovery response is handled by the host and never calls for a manual /compact.",
+    parameters: resumeParameters as unknown as Parameters<ExtensionAPI["registerTool"]>[0]["parameters"],
+    executionMode: "sequential",
+    async execute(_call, input: ResumeInput, signal, _update, ctx) {
+      const message = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} })
+      const id = session(ctx)
+      if (!id) throw Error("Spec Slices resume requires a trusted project and an active session.")
+      if (Boolean(input.after) !== Boolean(input.evidence))
+        throw Error("Supply both after and project-relative evidence, or neither.")
+      if (pending && pending.session !== id) clearRecovery()
+      if (pending) {
+        if (["after", "evidence", "feature"].some(key => input[key as keyof ResumeInput] !== pending!.input[key as keyof ResumeInput]))
+          return message("A different Spec Slices resume is waiting for context recovery. Continue independent work until recovery completes.")
+        return message(await retry(ctx, signal) ?? pending?.notice ?? "Spec Slices resume cancelled.")
+      }
+      const result = await invokeResume(input, ctx, id, signal)
+      if (result.code === 0) return message(result.stdout.trim())
+      const event = pressure(result)
+      if (!event) throw Error([result.stderr.trim(), result.stdout.trim()].filter(Boolean).join("\n"))
+      if (stopped.has(event.attempt)) return message(contextNotice(ctx, "context_recovery_stopped") +
+        "\nThis attempt already exhausted recovery. The work order is preserved. Continue independent work when available.")
+      pending = {
+        ...event, input: { ...input }, session: id, startingCompaction: compaction,
+        retryStarted: false, requested: false,
+        notice: event.notice + "\n" + contextNotice(ctx, "waiting_for_compaction") +
+          "\nContext recovery is pending. The Pi adapter will check for a fresh measurement and resume automatically. Continue independent work when available.",
+      }
+      return message(pending.notice)
+    },
+  })
+
+  pi.on("agent_before_settle", async (event, ctx) => {
+    if (!pending || !event.context.canContinue) return
+    const result = await retry(ctx)
+    if (result) return {
+      entries: [...event.entries, { type: "custom_message", customType: "spec-slices-recovery",
+        content: result, display: true }],
+      continue: Boolean(event.continue) || result.startsWith('{"status":"context_recovered"'),
+    }
+  })
+  pi.on("agent_settled", (event, ctx) => {
+    const recovery = pending
+    if (!recovery) return
+    if (event.aborted || ctx.signal?.aborted || session(ctx) !== recovery.session) {
+      clearRecovery()
+      return
+    }
+    function report(text: string, triggerTurn = false) {
+      if (pending !== recovery || session(ctx) !== recovery.session) return
+      pi.sendMessage({ customType: "spec-slices-recovery", content: text, display: true }, { triggerTurn })
+    }
+    // Explicit compaction cancels an active run, so use it only at settlement.
+    // An existing native compaction may have completed without a new usage
+    // sample. Request one follow-up turn so its first tool call can remeasure.
+    if (recovery.requested) {
+      stopped.add(recovery.attempt)
+      clearRecovery()
+      pi.sendMessage({ customType: "spec-slices-recovery", display: true,
+        content: contextNotice(ctx, "context_recovery_stopped", recovery) +
+          "\nNo fresh context usage was observed. The work order is preserved. Continue independent work when available.",
+      })
+      return
+    }
+    recovery.requested = true
+    const requestMeasurement = () => report(contextNotice(ctx, "awaiting_fresh_usage", recovery) +
+      "\nCall spec_slices_resume again with the exact saved selectors: " + JSON.stringify(recovery.input) +
+      ". Honor the returned next unit and continue the current work.", true)
+    if (compaction !== recovery.startingCompaction) return requestMeasurement()
+    if (typeof ctx.compact !== "function" || !ctx.isIdle()) {
+      stopped.add(recovery.attempt)
+      report(contextNotice(ctx, "context_recovery_unavailable", recovery) +
+        "\nAutomatic compaction is unavailable. The work order is preserved. Continue independent work when available.")
+      clearRecovery()
+      return
+    }
+    ctx.compact({
+      customInstructions: "Preserve the current Spec Slices task, exact evidence path and remaining work.",
+      onComplete: requestMeasurement,
+      onError: () => {
+        if (pending !== recovery) return
+        stopped.add(recovery.attempt)
+        report(contextNotice(ctx, "context_recovery_failed", recovery) +
+          "\nCompaction failed. The work order is preserved. Continue independent work when available.")
+        if (pending === recovery) clearRecovery()
+      },
+    })
+  })
+
   let running = false
   async function run(ctx: ExtensionContext) {
     if (running) return "Spec Slices workers already active. Wait for their results."
@@ -263,9 +439,9 @@ export default function (pi: ExtensionAPI) {
     }
     return {
       systemPrompt: event.systemPrompt +
-        "\nWhen asked to implement the Spec Slices queue, inspect the first open task with " +
-        resume + ". " + conflict +
-        "For a verified prior unit, add --after UNIT --evidence FILE using current project evidence. " +
+        "\nWhen asked to implement the Spec Slices queue, use spec_slices_resume for structured automatic context recovery. " +
+        "If this tool is unavailable, run " + resume + ". " + conflict +
+        "Supply after and evidence to the tool for a verified prior unit, or use the matching CLI flags if the tool is unavailable. " +
         "Approved unit checks run automatically on that resume. If a check fails, inspect its result before continuing. " +
         "Work on one unit at a time and record its check, evidence and next ID. " +
         "For BDD, reuse acceptance/steps and validate .feature files with npm --prefix acceptance run check. " +
@@ -308,10 +484,15 @@ export default function (pi: ExtensionAPI) {
       }
     }
   })
-  pi.on("session_start", (_, ctx) => update(ctx))
-  pi.on("session_compact", (_, ctx) => update(ctx))
-  pi.on("model_select", (event, ctx) => update(ctx, event.model))
+  pi.on("session_start", (_, ctx) => { clearRecovery(); stopped.clear(); update(ctx) })
+  pi.on("session_compact", (event, ctx) => {
+    compaction++
+    reason = event.reason ?? "unknown"
+    update(ctx)
+  })
+  pi.on("session_tree", clearRecovery)
+  pi.on("model_select", (event, ctx) => { clearRecovery(); update(ctx, event.model) })
   pi.on("tool_call", (event, ctx) => { if (event.toolName === "bash") update(ctx) })
   pi.on("user_bash", (_, ctx) => update(ctx))
-  pi.on("session_shutdown", () => { delete process.env.SPEC_SLICES_PI })
+  pi.on("session_shutdown", () => { clearRecovery(); delete process.env.SPEC_SLICES_PI })
 }

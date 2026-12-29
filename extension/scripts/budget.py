@@ -44,6 +44,15 @@ def proportional(window, cfg, name):
     return max(cfg["min_" + name + "_tokens"], min(value, cfg["max_" + name + "_tokens"]))
 
 
+class ContextPressure(ValueError):
+    def __init__(self, context):
+        self.context = context
+        super().__init__(
+            "Insufficient context: effective_ctx={effective_ctx}, used_tokens={used_tokens}, "
+            "reserve_budget={reserve_budget}, available={available}, minimum={minimum}".format(**context)
+        )
+
+
 def resolve(args, capacity, previous=None):
     cfg = args.policy
     previous = previous or {}
@@ -69,8 +78,8 @@ def resolve(args, capacity, previous=None):
     room = remaining - 1
     minimum = 1 if fixed else cfg["min_slice_tokens"]
     if room < minimum:
-        raise ValueError(f"Insufficient context: effective_ctx={window}, used_tokens={used}, "
-                         f"reserve_budget={reserve}, available={room}, minimum={minimum}")
+        raise ContextPressure(dict(effective_ctx=window, used_tokens=used, reserve_budget=reserve,
+                                   available=room, minimum=minimum))
     limit = min(target, room, previous.get("limit", target))
     factor = "fixed" if fixed else "percent"
     if not fixed and target in (cfg["min_slice_tokens"], cfg["max_slice_tokens"]):
