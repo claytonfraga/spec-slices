@@ -326,6 +326,28 @@ evidence. A lookup can miss an exception that uses different wording.
 
 ## Install with Spec Kit
 
+### Install by name from the publisher's catalog
+
+The [Spec Slices catalog](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.7/catalog.json)
+contains one pinned release and the SHA-256 digest of its ZIP. Use this
+alternative to direct installation if you want Spec Kit to find the
+extension by name. Review the catalog and archive first. Registering
+this URL as an installation source trusts its publisher for this project.
+Keep the community catalog discovery-only.
+
+```sh
+specify extension catalog add https://github.com/claytonfraga/spec-slices/releases/download/v0.6.7/catalog.json --name spec-slices --priority 1 --install-allowed
+specify extension search spec-slices
+specify extension add spec-slices
+```
+
+Check that the search result identifies the expected publisher and version.
+The catalog URL is version-specific. Future releases require a new URL.
+The [npm package](https://www.npmjs.com/package/@claytonfraga/spec-slices/v/0.6.7)
+uses the same slicing engine.
+
+### Install directly from the release archive
+
 For the stable npm line, use the matching extension and follow the
 [stable guide](https://github.com/claytonfraga/spec-slices/blob/v0.6.7/README.md#install-with-spec-kit).
 
