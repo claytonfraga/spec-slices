@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.6
+
+- Detect impossible queue and acceptance dependencies before publishing indexes or resuming work (#10).
+- Add offline `--check-order`, versioned closure policies, flexible groups, post-acceptance releases and diagnostics with both sources. Keep existing task documents and evidence intact.
+
 ## 0.6.5
 
 - Apply the bundled requirements gate by default in Spec Kit templates, task work orders and Pi guidance.
