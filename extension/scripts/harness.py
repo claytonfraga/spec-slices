@@ -1,8 +1,8 @@
-"""Identify the active local tokenizer without reading Pi session transcripts."""
+"""Resolve context and counting strategy for the active harness."""
 if __package__:
-    from . import budget
+    from . import budget, session
 else:
-    import budget
+    import budget, session
 
 import ipaddress
 import json
@@ -56,7 +56,7 @@ def apply(args):
     options = json.loads(config.read_bytes()) if config.is_file() else {}
     if not isinstance(options, dict) or set(options) - {"harness", "limit", "task_pages", "budget", "requirements", "require_task_order"}:
         raise ValueError("Invalid .specify/spec-slices.json")
-    if options.get("harness") not in (None, "pi"):
+    if options.get("harness") not in (None, "pi", "codex", "llama-server"):
         raise ValueError("Unknown harness")
     requirements = options.get("requirements", {})
     if not isinstance(requirements, dict) or set(requirements) - {"acceptance_automation"}:
@@ -72,22 +72,78 @@ def apply(args):
     args.harness_floor = 0
     active = os.getenv("SPEC_SLICES_PI")
     args.origin = "llama-server"
-    if args.url or not (active or options.get("harness") == "pi"):
+    args.portable = False
+    args.tokenizer = "llama-server"
+    args.refresh = None
+    args.effort = None
+    target = options.get("harness")
+    codex_id = os.getenv("CODEX_THREAD_ID") or os.getenv("CODEX_SESSION_ID")
+    pi = json.loads(active) if active else None
+    if active and not isinstance(pi, dict):
+        raise ValueError("Invalid Pi session")
+    # A nested Codex gets a new thread ID. Pi records the parent it inherited.
+    if active and (not codex_id or pi.get("parentCodex", codex_id) == codex_id):
+        info = pi
+    elif codex_id:
+        args.refresh = session.codex
+    elif "SPEC_SLICES_CONTEXT" in os.environ or "SPEC_SLICES_CONTEXT_FILE" in os.environ:
+        args.refresh = session.snapshot
+    elif target == "pi":
+        info = configured()
+    elif target == "codex":
+        args.refresh = session.codex
+    elif args.url:
         return
-    info = json.loads(active) if active else configured()
-    if not isinstance(info.get("model"), str) or not info["model"]:
-        raise ValueError("Missing Pi model")
-    if args.model and args.model != info["model"]:
-        raise ValueError("Requested model differs from Pi")
-    args.origin = "Pi session" if active else "Pi settings"
-    args.url, args.model = local_url(info["url"]), info["model"]
-    window, output = info["window"], info["output"]
-    if any(type(n) is not int or n <= 0 for n in (window, output)):
-        raise ValueError("Invalid Pi limits")
+    elif args.model and args.window is not None and not os.getenv("SPEC_SLICES_URL"):
+        info = dict(model=args.model, window=args.window)
+        args.origin = "Host parameters"
+        args.portable = True
+    elif os.getenv("SPEC_SLICES_URL"):
+        args.url = os.getenv("SPEC_SLICES_URL")
+        return
+    else:
+        raise ValueError("No active model context. Supply SPEC_SLICES_CONTEXT, "
+                         "SPEC_SLICES_CONTEXT_FILE, --model and --window, or --url")
+    if args.refresh:
+        info = args.refresh()
+        args.snapshot = info
+        name = info.get("harness", "generic")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("Invalid harness name")
+        args.origin = name + " session"
+        args.portable = "tokenizer_url" not in info
+        if not args.portable:
+            args.url = local_url(info["tokenizer_url"])
+    elif not args.portable:
+        if not isinstance(info, dict):
+            raise ValueError("Invalid Pi session")
+        args.origin = "Pi session" if active else "Pi settings"
+        url = info.get("url")
+        if url == "" or (isinstance(url, str) and url.startswith("https://")):
+            args.portable = True
+        else:
+            args.url = local_url(url)
+    args.effort = info.get("effort")
+    if args.effort is not None and not isinstance(args.effort, str):
+        raise ValueError("Invalid reasoning effort")
+    model = info.get("model")
+    if not isinstance(model, str) or not model.strip() or (args.model and args.model != model):
+        raise ValueError("Missing or mismatched harness model")
+    window, output = info.get("window"), info.get("output")
+    reserve, used = info.get("reserve", 0), info.get("used")
+    if (type(window) is not int or window <= 0 or type(reserve) is not int or reserve < 0
+            or (output is not None and (type(output) is not int or output <= 0))
+            or (used is not None and (type(used) is not int or used < 0))):
+        raise ValueError("Invalid harness context measurement")
+    args.model = model
     args.window = window if args.window is None else min(window, args.window)
-    reserve = info.get("reserve", 0)
-    if type(reserve) is not int or reserve < 0:
-        raise ValueError("Invalid Pi reserve")
-    args.harness_floor = max(output + args.policy["safety_margin_tokens"], reserve)
-    if args.used is None and info.get("used") is not None:
-        args.used = info["used"]
+    args.capacity = window
+    if not args.portable and not args.refresh and output is None:
+        raise ValueError("Missing Pi output limit")
+    args.harness_floor = max((output or 0) + args.policy["safety_margin_tokens"], reserve)
+    if args.used is not None and args.used < 0:
+        raise ValueError("Invalid usage")
+    if used is not None:
+        args.used = max(used, args.used or 0)
+    if args.portable:
+        args.tokenizer, args.count = session.counter()

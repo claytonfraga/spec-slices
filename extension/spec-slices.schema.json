@@ -5,7 +5,7 @@
   "properties": {
     "require_task_order": {"type": "boolean", "default": false},
     "harness": {
-      "const": "pi"
+      "enum": ["pi", "codex", "llama-server"]
     },
     "limit": {
       "type": "integer",

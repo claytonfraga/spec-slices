@@ -159,13 +159,14 @@ export default function (pi: ExtensionAPI) {
           !base.search && !base.hash && /^\/(v1\/?)?$/.test(base.pathname)) {
         url = base.origin
       }
-    } catch { /* Python will refuse an unsupported active provider. */ }
+    } catch { /* Use the session budget without a local tokenizer endpoint. */ }
     const compaction = pi.getSettings?.()?.compaction
     const reserve = compaction?.modelOverrides?.[model.provider + "/" + model.id]?.reserveTokens
       ?? compaction?.reserveTokens
     const used = ctx.getContextUsage?.()?.tokens
     process.env.SPEC_SLICES_PI = JSON.stringify({
       model: model.id, provider: model.provider, url,
+      parentCodex: process.env.CODEX_THREAD_ID || process.env.CODEX_SESSION_ID || null,
       window: model.contextWindow, output: model.maxTokens,
       reserve: reserve != null && Number.isSafeInteger(reserve) && reserve >= 0 ? reserve : undefined,
       used: used != null && Number.isSafeInteger(used) && used >= 0 ? used : null,

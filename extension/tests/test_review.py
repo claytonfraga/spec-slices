@@ -33,8 +33,9 @@ class ReviewCLI(unittest.TestCase):
             b"- [ ] T013 Keep the receipt.\r\n"
         )
         clean = patch.dict(os.environ, {k: v for k, v in os.environ.items()
-                                        if not k.startswith("SPEC_SLICES_")}, clear=True)
+                                        if not k.startswith(("SPEC_SLICES_", "CODEX_"))}, clear=True)
         clean.start()
+        os.environ["SPEC_SLICES_URL"] = "http://127.0.0.1:8080"
         self.addCleanup(clean.stop)
         server = patch.object(slices, "endpoint",
                               side_effect=lambda *a, **kw: (self.model, self.window, len))

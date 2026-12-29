@@ -261,7 +261,7 @@ to a third-party inference API is permitted. In a controlled study of 36
 developers, participants using ChatGPT shared information at higher rates
 than those using web search (Paz-Chen et al., 2026).
 
-The extension sends document text to a loopback tokenizer. The agent
+In local server mode the extension sends document text to the local tokenizer. The agent
 separately determines where prompts, code and retrieved pages go for
 generation. A team that requires local processing must also check the
 agent's provider, tool permissions, log retention and repository access.
@@ -334,22 +334,64 @@ specify extension add --from https://github.com/claytonfraga/spec-slices/release
 specify extension info spec-slices
 ```
 
-Review requires a trusted local, single-model llama-server offering
+Local server mode requires a trusted single-model llama-server offering
 `/v1/models`, `/props` and `/tokenize`. The extension uses these routes for
-metadata and token counts. It does not request generated answers. It tries
-loopback port 8080 first and 18080 if the connection is refused. Set
+metadata and token counts. It does not request generated answers. Outside a host session, set
 `SPEC_SLICES_URL` in the agent environment to choose a specific server.
 
 ```sh
 export SPEC_SLICES_URL=http://127.0.0.1:18080
 ```
 
-The core CLI can be called from any harness with a shell. Spec Kit
-slash commands and events depend on the selected integration. Automatic
-session metadata, the repeated-read reminder and worker dispatch are Pi
-adapter features. Other harnesses can call the CLI with an explicit tokenizer
-and context budget. The local tokenizer may report a different count for a
-model used by another harness.
+### Codex and other harnesses (0.6.10 source)
+
+Run `python3 -B .specify/extensions/spec-slices/scripts/slices.py --budget --explain`
+before a review. Check the model, harness, effective window, measured usage,
+reserve, counter and limiting factor. Remove the legacy project `limit` or
+select `{"budget":{"mode":"percent"}}` for proportional pages.
+
+Codex CLI sessions are detected by `CODEX_THREAD_ID` or `CODEX_SESSION_ID`.
+The CLI scans the matching rollout in `$CODEX_HOME/sessions` (default
+`~/.codex/sessions`) for model and token metadata. It uses the effective
+window and last request total, which can lag new messages. Cumulative billing
+totals would overstate occupancy. Missing or ambiguous measurements stop
+the operation. No transcript text is copied into the index or sent to a provider.
+An active Codex session takes precedence over a standalone server URL.
+
+Any local or hosted model can provide a fresh snapshot for each invocation.
+For example, a host with a 64K window can run
+
+```sh
+SPEC_SLICES_CONTEXT='{"harness":"editor","model":"example","window":65536,"used":18000,"output":4096,"reserve":8192}' \
+  python3 -B .specify/extensions/spec-slices/scripts/slices.py --budget --explain
+```
+
+For a long-running integration, point `SPEC_SLICES_CONTEXT_FILE` at an
+absolute, session-specific JSON path instead. Have the host atomically update
+the file before each call and on model changes. The CLI rereads the metadata
+before publishing. Model IDs are opaque. Claude, Gemini or any other host can
+supply this same object without adding provider-specific code. A shell
+without an adapter can pass `--model ID --window N --used N`.
+
+Only `model` and `window` are required. Omit unknown usage to keep available
+context unknown. An explicit usage figure can raise the measured occupancy.
+The larger of the host reserve and output plus safety margin
+sets a floor. Live Pi and Codex sessions take precedence over generic snapshots.
+Pi records its inherited Codex thread so a nested session can select its own
+model. The active session takes precedence over static settings, `--url` and `SPEC_SLICES_URL`. For local llama.cpp models
+a host can include `tokenizer_url` in its snapshot. The CLI verifies the
+model identity and respects both limits. It never probes default ports.
+Missing context stops slicing. Offline operations remain available.
+Remote Pi sessions supply their own limits. Worker scheduling remains serial
+without measured local resources.
+
+For sessions without a server, set `SPEC_SLICES_TOKENIZER_FILE` to the
+matching local Hugging Face tokenizer.json and install the optional Python
+`tokenizers` package. Padding and truncation are disabled. Without this file,
+`utf8-bytes-estimate` charges one token per UTF-8 byte. This estimate can
+produce smaller pages and cannot guarantee exact counts for arbitrary
+tokenizers. No remote tokenization request or model download is made.
+Refresh a review after switching model, window or tokenizer.
 
 The installation URL above pins the 0.6.9 release. Check the installed scripts
 and Pi adapter against their release or Git revision when troubleshooting.
@@ -365,7 +407,7 @@ pi list
 ```
 
 The npm tarball bundles the Python modules needed by the extension.
-Provide Python 3.10+ and a supported local tokenizer for review. No npm
+Provide Python 3.10+ for review. No npm
 login is needed for public installation. To pin this release, use
 `pi install npm:@claytonfraga/spec-slices@0.6.9` for the default release. Use one adapter at a time.
 Move any manually copied `spec-slices.ts` out of Pi's extensions directory
@@ -419,10 +461,9 @@ For example, merge this with existing options in `.specify/spec-slices.json`:
 ```
 
 Outside Pi this profile resolves the selected provider and model from
-Pi settings and models.json. Only a local HTTP llama-server is supported.
+Pi settings and models.json. HTTPS providers use session metadata and local counting.
 The Pi adapter also accepts a private IPv4 address assigned to a local
-Linux interface, checked through iproute2. Explicit --url or SPEC_SLICES_URL
-selects the original loopback workflow. Model identity is checked before
+Linux interface, checked through iproute2. Standalone clients can select the loopback workflow with --url. Model identity is checked before
 tokenization. The smaller of client and server context applies. With Pi,
 the default reserve includes the output allowance plus 2,048 tokens.
 Pass --used for a known conversation size when the harness lacks it.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.10
+
+- Read the active Codex session window and last usage. Accept host snapshots and remote Pi sessions without a local model server.
+- Report the counter and context source. Support local tokenizer files and labelled byte estimates. Reject reviews after a tokenizer change.
+
 ## 0.6.9
 
 - Bind opt-in unit checks to an exact criterion and freshly produced JUnit case results.

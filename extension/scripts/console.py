@@ -30,7 +30,7 @@ class Console:
         if args.restore:
             self("Restore documents | Offline")
             return
-        self(f"{operation(args)} | Connecting to local llama-server...")
+        self(f"{operation(args)} | Connecting to context source...")
 
     def __call__(self, message):
         if not self.quiet:

@@ -230,16 +230,9 @@ def select(result, count, limit, validate=None):
 
 
 def discover(url, requested):
-    if url:
-        return url, endpoint(url, requested)
-    default = "http://127.0.0.1:8080"
-    try:
-        return default, endpoint(default, requested)
-    except URLError as exc:
-        if not isinstance(exc.reason, ConnectionRefusedError):
-            raise
-    alternate = "http://127.0.0.1:18080"
-    return alternate, endpoint(alternate, requested)
+    if not url:
+        raise ValueError("A local tokenizer requires an explicit endpoint")
+    return url, endpoint(url, requested)
 
 
 def main():
@@ -253,8 +246,8 @@ def execute():
         epilog="Run --review first, then use its --review-id with --map, --page or --status.")
     parser.add_argument("-q", "--quiet", action="store_true",
                         help="hide progress on stderr but keep errors")
-    parser.add_argument("--url", default=os.getenv("SPEC_SLICES_URL"),
-                        help="loopback llama-server URL (default ports 8080, then 18080)")
+    parser.add_argument("--url",
+                        help="standalone loopback llama-server URL when no session is active")
     parser.add_argument("--model", default=os.getenv("SPEC_SLICES_MODEL"),
                         help="require this model ID")
     parser.add_argument("--window", type=int, default=os.getenv("SPEC_SLICES_WINDOW"),
@@ -395,12 +388,15 @@ def execute():
             raise ValueError("No feature")
         harness.apply(args)
         try:
-            if args.origin == "llama-server":
+            if args.portable:
+                model, window, slots, metrics, hardware = args.model, args.capacity, [], {}, {}
+            elif args.origin == "llama-server":
                 url, (model, window, _) = discover(args.url, args.model)
             else:
                 url = args.url
                 model, window, _ = endpoint(url, args.model, pi_local=True)
-            slots, metrics, hardware = resources.collect(url)
+            if not args.portable:
+                slots, metrics, hardware = resources.collect(url)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             progress(f"Cannot verify local capacity ({type(exc).__name__}). Using serial execution.")
             model, window, slots, metrics, hardware = "", 0, [], {}, {}
@@ -424,7 +420,9 @@ def execute():
         return
     harness.apply(args)
     pi_local = args.origin != "llama-server"
-    if pi_local:
+    if args.portable:
+        model, window, count = args.model, args.capacity, args.count
+    elif pi_local:
         url = args.url
         model, window, count = endpoint(url, args.model, pi_local=True)
     else:
@@ -432,8 +430,12 @@ def execute():
     initial = (model, window)
     if args.window is not None:
         window = min(window, args.window)
-    progress(f"Model | {model} | Source {args.origin} | Server window {initial[1]:,} tokens")
+    progress(f"Model | {model} | Source {args.origin} | Context {initial[1]:,} tokens | Counter {args.tokenizer}")
     def validate():
+        if args.refresh and args.refresh() != args.snapshot:
+            raise ValueError("Host context changed. Retry with a fresh measurement")
+        if args.portable:
+            return
         new_model, new_window, _ = endpoint(url, model, pi_local=True) if pi_local else endpoint(url, model)
         if (new_model, new_window) != initial:
             raise ValueError("Model or window changed")
@@ -450,10 +452,11 @@ def execute():
     limit = resolved["slice_budget"]
     reserve = resolved["reserve_budget"]
     if args.budget:
+        resolved.update(harness=args.origin, model=model, tokenizer=args.tokenizer)
         if args.explain:
             resolved["explanation"] = dict(policy=args.policy, explicit_reserve=args.reserve,
                 usage_known=args.used is not None, strict_gap_tokens=1,
-                slot_source="/props.default_generation_settings.n_ctx")
+                slot_source=args.origin if args.portable else "/props.default_generation_settings.n_ctx")
         print(json.dumps(resolved))
         return
     ceiling = limit

@@ -57,6 +57,8 @@ def run(args, server, count, validate, api, progress):
         if path.is_symlink() or api.digest(data := path.read_bytes()) != rid:
             raise ValueError("Damaged review")
         state = json.loads(data)
+        if state.get("tokenizer", "llama-server") != args.tokenizer:
+            raise ValueError("Tokenizer changed. Refresh the review")
         if state["server"] != list(server):
             raise ValueError("Model or window changed")
         folder = scope(state["feature"])
@@ -91,7 +93,7 @@ def run(args, server, count, validate, api, progress):
                     raise ValueError(f"Block exceeds budget in {name} at byte {part['start']}")
                 pages.append(page)
             ranges[name] = [first, len(pages)] if entry["parts"] else []
-        state = dict(server=server, mode=resolved["mode"], feature=str(folder) if folder else None,
+        state = dict(server=server, tokenizer=args.tokenizer, mode=resolved["mode"], feature=str(folder) if folder else None,
                      window=window, reserve=reserve, used=used, limit=limit,
                      hashes={k: v["sha256"] for k, v in files.items()},
                      pages=pages, session=secrets.token_hex(16))

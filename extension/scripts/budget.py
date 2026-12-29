@@ -86,10 +86,15 @@ def resolve(args, capacity, previous=None):
         factor = "floor" if target == cfg["min_slice_tokens"] else "ceiling"
     if limit < target:
         factor = "remaining" if limit == room else "review"
-    return dict(mode=cfg["mode"], server_slot_ctx=capacity, client_ctx=client,
+    result = dict(mode=cfg["mode"], server_slot_ctx=capacity, client_ctx=client,
                 effective_ctx=window, used_tokens=used, reserve_budget=reserve,
                 slice_budget=limit, available_ctx=remaining if used is not None else None,
                 limiting_factor=factor, harness_reserve=args.harness_floor)
+    if getattr(args, "portable", False):
+        result.update(server_slot_ctx=None, harness=args.origin, model=args.model, tokenizer=args.tokenizer)
+    if getattr(args, "effort", None):
+        result["reasoning_effort"] = args.effort
+    return result
 
 
 def report(args, capacity, progress, previous=None):
