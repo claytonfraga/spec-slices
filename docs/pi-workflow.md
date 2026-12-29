@@ -221,7 +221,7 @@ If you cannot run that operation, quote the exact error or restriction.
 
 | Symptom | How to proceed |
 |---|---|
-| Pi cannot find a command | Check `pi list`, restart Pi and check both installation paths. The 0.7.0 experimental adapter has a different command set. |
+| Pi cannot find a command | Check `pi list`, restart Pi and check both installation paths. Use the stable adapter. |
 | The tokenizer is unavailable | Check the selected local model and server URL. Use [server configuration](../README.md#install-with-spec-kit) to select the endpoint. |
 | No plan or no configured checks | Check the feature, its mappings and the exact ID. Inspect and approve the reviewed plan before retrying. |
 | `failed`, `launch_error`, `timeout` or `not_run` | Inspect the first failing log and exit code. Correct the check or implementation. Later commands may have been skipped. |
