@@ -19,6 +19,7 @@ const guidance = [
   join(process.cwd(), ".specify/extensions/spec-slices/guidance/requirements.md"),
 ].find(existsSync) ?? join(dirname(script), "../guidance/requirements.md")
 const guidanceText = existsSync(guidance) ? readFileSync(guidance, "utf8") : ""
+const conflict = "On a closure conflict stop, show both sources and ask the user to resolve the queue or release classification. Never bypass acceptance. "
 const resume = "python3 '" + script.replaceAll("'", "'\\''") + "' --task resume"
 const readTools = ["read", "find", "grep", "ls"]
 
@@ -76,7 +77,7 @@ function restrictWorker(pi: ExtensionAPI, worker: Worker) {
 }
 
 async function dispatch(pi: ExtensionAPI, ctx: ExtensionContext) {
-  const serial = "Spec Slices: use one agent and run " + resume + ". " +
+  const serial = "Spec Slices: use one agent and run " + resume + ". " + conflict +
     "Apply the installed requirements policy at " + guidance + " by default, reading only relevant guidance for the active unit. " +
     "Keep requirements observable, source-linked and verifiable. Apply readiness and evidence-based completion. Honor requirements.acceptance_automation (default required), resolve ambiguity from project sources, preserve choice of valid tools and order, and treat declarations as non-evidence."
   if (!ctx.isProjectTrusted?.() || !ctx.model || process.platform !== "linux") return serial
@@ -263,7 +264,7 @@ export default function (pi: ExtensionAPI) {
     return {
       systemPrompt: event.systemPrompt +
         "\nWhen asked to implement the Spec Slices queue, inspect the first open task with " +
-        resume + ". " +
+        resume + ". " + conflict +
         "For a verified prior unit, add --after UNIT --evidence FILE using current project evidence. " +
         "Approved unit checks run automatically on that resume. If a check fails, inspect its result before continuing. " +
         "Work on one unit at a time and record its check, evidence and next ID. " +

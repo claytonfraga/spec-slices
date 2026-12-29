@@ -7,9 +7,9 @@ import re
 from markdown_it import MarkdownIt
 
 if __package__:
-    from . import layout, units
+    from . import layout, units, task_order
 else:
-    import layout, units
+    import layout, units, task_order
 
 
 def _scope(name):
@@ -158,6 +158,7 @@ def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
     """Recommend one open item per independent story. Do not mutate task state."""
     path = folder / "tasks.md"
     raw = layout.read(path)
+    order = task_order.check(path, raw)
     tasks = {}
     labels = {}
     descriptions = {}
@@ -193,6 +194,8 @@ def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
     occupied = []
     for task, status in tasks.items():
         if status != " ":
+            continue
+        if order and task not in order["eligible"]:
             continue
         row = owners.get(task)
         if not row:
