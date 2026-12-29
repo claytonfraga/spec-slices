@@ -10,11 +10,11 @@ from tempfile import NamedTemporaryFile, mkdtemp
 from time import monotonic
 
 if __package__:
-    from . import layout, units
+    from . import layout, units, profiles
 else:
-    import layout, units
+    import layout, units, profiles
 
-UNIT = re.compile(r"T[0-9]+[A-Za-z]*(?:-[A-Za-z0-9]+)*(?:\.[1-9][0-9]*)?")
+UNIT = re.compile(r"(?:S[0-9]+|T[0-9]+[A-Za-z]*(?:-[A-Za-z0-9]+)*)(?:\.[1-9][0-9]*)?")
 MAX_SECONDS = 300
 
 
@@ -37,6 +37,8 @@ def plan(folder):
     if not isinstance(checks, dict) or not checks:
         raise ValueError("Expected a nonempty mapping of unit IDs in unit-checks.json")
     for unit, commands in checks.items():
+        if unit.startswith("S") and not profiles.reader(folder):
+            raise ValueError(f"Unknown unit format: {unit}")
         if not UNIT.fullmatch(unit) or not isinstance(commands, list) or not 1 <= len(commands) <= 8:
             raise ValueError(f"Expected 1 to 8 checks for a unit ID: {unit}")
         names = set()

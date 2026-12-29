@@ -1,7 +1,7 @@
 {
   "name": "@claytonfraga/spec-slices",
-  "version": "0.6.6",
-  "description": "Evidence-based requirements gates, Spec Kit task slices and local verification in Pi.",
+  "version": "0.6.7",
+  "description": "Evidence-based requirements gates, Spec Kit and TLC task slices and local verification in Pi.",
   "license": "MIT",
   "repository": {
     "type": "git",

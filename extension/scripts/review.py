@@ -17,19 +17,11 @@ def scope(name):
     config = Path(".specify/feature.json")
     if not name and config.is_file():
         name = json.loads(config.read_bytes()).get("feature_directory")
-    if name:
-        if name.startswith("specs/"):
-            name = name[6:]
-        if not name or Path(name).name != name or name in (".", ".."):
-            raise ValueError("Invalid feature")
-        folder = Path("specs") / name
-        if not folder.is_dir() or folder.resolve() != Path.cwd() / folder:
-            raise ValueError("Unknown or unsafe feature")
-        return folder
-    folders = [p for p in Path("specs").glob("*") if p.is_dir() and not p.is_symlink()]
-    if len(folders) > 1:
-        raise ValueError("Choose --feature NAME")
-    return folders[0] if folders else None
+    if __package__:
+        from . import profiles
+    else:
+        import profiles
+    return profiles.choose(name)
 
 
 def label(page):
@@ -79,7 +71,7 @@ def run(args, server, count, validate, api, progress):
     progress(f"Context | Window {window:,} | Available {balance} | Page limit {limit:,}")
 
     def inputs():
-        return [p for p in api.sources() if folder in p.parents or p.parts[0] == ".specify"]
+        return [p for p in api.sources() if api.profiles.includes(folder, p)]
 
     if args.review:
         if not inputs():
@@ -99,7 +91,7 @@ def run(args, server, count, validate, api, progress):
                     raise ValueError(f"Block exceeds budget in {name} at byte {part['start']}")
                 pages.append(page)
             ranges[name] = [first, len(pages)] if entry["parts"] else []
-        state = dict(server=server, mode=resolved["mode"], feature=folder.name if folder else None,
+        state = dict(server=server, mode=resolved["mode"], feature=str(folder) if folder else None,
                      window=window, reserve=reserve, used=used, limit=limit,
                      hashes={k: v["sha256"] for k, v in files.items()},
                      pages=pages, session=secrets.token_hex(16))
@@ -141,7 +133,7 @@ def run(args, server, count, validate, api, progress):
     if {str(p): api.digest(api.layout.read(p)) for p in inputs()} != state["hashes"]:
         raise ValueError("Inputs changed, retry")
     if args.review:
-        if not args.keep_originals:
+        if not args.keep_originals and not (folder and api.profiles.reader(folder)):
             if folder and (folder / "tasks.md").is_file():
                 api.task_order.check(folder / "tasks.md")
             api.layout.publish(files, originals, progress)

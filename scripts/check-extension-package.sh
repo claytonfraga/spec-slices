@@ -14,3 +14,7 @@ grep -q 'after_checklist:' "$extension/extension.yml"
 grep -q 'after_analyze:' "$extension/extension.yml"
 grep -q 'read-only assessment' "$extension/commands/speckit.spec-slices.sync.md"
 grep -q '"acceptance_automation"' "$extension/spec-slices.schema.json"
+
+test -s "$extension/scripts/profiles.py"
+test -s "$extension/scripts/tlc.py"
+test -s "$extension/scripts/task_order.py"

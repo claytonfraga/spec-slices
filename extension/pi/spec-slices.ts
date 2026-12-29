@@ -227,7 +227,7 @@ export default function (pi: ExtensionAPI) {
     description: "Run the locally approved checks for a unit, e.g. /slice-verify T003.1",
     async handler(args, ctx) {
       const id = args.trim()
-      if (!ctx.isProjectTrusted?.() || !ctx.isIdle() || !/^T[0-9]+[A-Za-z]*(?:-[A-Za-z0-9]+)*(?:\.[1-9][0-9]*)?$/.test(id)) {
+      if (!ctx.isProjectTrusted?.() || !ctx.isIdle() || !/^(?:S[0-9]+|T[0-9]+[A-Za-z]*(?:-[A-Za-z0-9]+)*)(?:\.[1-9][0-9]*)?$/.test(id)) {
         ctx.ui.notify("Use /slice-verify UNIT in an idle, trusted project.", "warning")
         return
       }

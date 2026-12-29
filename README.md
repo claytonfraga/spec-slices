@@ -1,6 +1,6 @@
 # Spec Slices
 
-Spec Slices gives a coding agent one task at a time from a Spec Kit project.
+Spec Slices gives a coding agent one task at a time from Spec Kit or [TLC](#slice-tlc-specifications).
 It keeps the original Markdown, identifies the next action and lets a project
 associate executable checks with that action.
 
@@ -12,15 +12,54 @@ associate executable checks with that action.
 
 | Choose a release | What you get |
 |---|---|
-| [0.6.6 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.6) | Adds [closure preflight](#check-the-closure-order-offline) to the 0.6.5 requirements gate. Keeps hybrid context budgets, approved unit verification and the Pi workflow guide. Use this for the walkthrough below. |
-| [0.7.0 · npm experimental](https://github.com/claytonfraga/spec-slices/releases/tag/v0.7.0) | A separate line with focused context, persistent checkpoints and session handoffs. See [experimental commands](https://github.com/claytonfraga/spec-slices/blob/v0.7.0/README.md#focused-work-and-persistent-checkpoints). It remains separate from the 0.6.6 verification runner. |
+| [0.6.7 · npm latest](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.7) | Adds TLC document support to the [closure preflight](#check-the-closure-order-offline) released in 0.6.6. Keeps hybrid context budgets, approved unit verification and the Pi workflow guide. Use this for the walkthrough below. |
+| [0.7.0 · npm experimental](https://github.com/claytonfraga/spec-slices/releases/tag/v0.7.0) | A separate line with focused context, persistent checkpoints and session handoffs. See [experimental commands](https://github.com/claytonfraga/spec-slices/blob/v0.7.0/README.md#focused-work-and-persistent-checkpoints). It remains separate from the 0.6.7 verification runner. |
 
-Spec Slices 0.6.6 applies the bundled requirements policy by default in
+Spec Slices 0.6.7 applies the bundled requirements policy by default in
 Spec Kit and Pi. It keeps existing project Markdown and identifiers, links
 observable acceptance criteria to sources and evidence, and checks objective
 readiness and completion. The policy works offline from the installed
 package. Automated acceptance is the default. A project can select
 `preferred` or `not-required` when expert observation is justified.
+
+## Slice TLC specifications
+
+Spec Slices discovers [TLC Spec-Driven Development](https://agent-skills.techleads.club/skills/tlc-spec-driven/)
+features in `.specs/features/NAME/`. Use the same CLI, context discovery,
+token budgets, block boundaries, hashes, page selectors and round-trip checks
+as for Spec Kit. A TLC slice is a work item. It can span several context
+pages without becoming several work items.
+
+```sh
+SLICES=.specify/extensions/spec-slices/scripts/slices.py
+python3 -B "$SLICES" --review --feature .specs/features/billing
+python3 -B "$SLICES" --task resume --feature .specs/features/billing
+python3 -B "$SLICES" --task S1 --feature .specs/features/billing
+```
+
+Use an installed script path if the project has no Spec Kit installation.
+A unique feature can be selected by name. If two profiles have the same
+feature name, use the full relative path, such as `specs/billing`.
+A selected TLC review includes the feature Markdown and optional
+`.specs/STATE.md`. Its pages live in the private Spec Slices cache.
+Native documents remain unchanged so TLC validators can read them directly.
+Use the returned review ID with `--map`, `--page` or `--status`. The
+`--restore` command has nothing to reconstruct for this profile.
+
+The TLC 5.1 list form `- [ ] **S1** Record a payment - BILL-01..03`
+retains the checkbox, ID, range and indented details. The task packet
+links checks that explicitly name the requirement, with source lines for
+their proof declarations. Unlinked checks stay available through the review.
+Legacy S and T headings can be read by ID. Headings alone have no reliable
+closure state and remain pending. Review their native evidence before
+resuming. Explicit Depends on fields using S or T IDs participate in order
+checks. Missing tasks do not prevent reviewing a specification before planning.
+
+The adapter neither executes native Build, Run or Proof text nor grants
+approval. Follow native approval, revision, evidence and independent review
+rules before execution and delivery. Locally approved `unit-checks.json`
+commands are a separate, opt-in facility. TLC tooling is unnecessary for
+slicing and remains authoritative for native validation.
 
 ## Check the closure order offline
 
@@ -79,7 +118,7 @@ From a project with a task list, a configured model and a running local
 tokenizer, install the default release once and start Pi.
 
 ```sh
-pi install npm:@claytonfraga/spec-slices@0.6.6
+pi install npm:@claytonfraga/spec-slices@0.6.7
 pi list
 pi
 ```
@@ -89,7 +128,7 @@ work. The [full walkthrough](docs/pi-workflow.md) covers the first run,
 approval of executable checks, interruption and recovery.
 
 ```text
-Use Spec Slices 0.6.6 to inspect the current project and the first open
+Use Spec Slices 0.6.7 to inspect the current project and the first open
 unit now. Prepare missing verification plans using the acceptance criteria.
 Follow the constitution, specification and plan. Implement one unit at a
 time, run its checks, resolve failures and record evidence. Complete each
@@ -104,7 +143,7 @@ The scheduler command `/slice-run` requests a single increment.
 
 ## Which command should I use?
 
-The following table describes 0.6.6. The `/speckit.*` commands require the
+The following table describes 0.6.7. The `/speckit.*` commands require the
 project's Spec Kit integration. The Pi adapter supplies `/slice-verify`
 and `/slice-run`.
 
@@ -120,7 +159,7 @@ and `/slice-run`.
 | Prepare for a tool that parses whole Markdown files | `/speckit.spec-slices.restore` | Reassembles the managed documents offline, preserving edits |
 
 These commands describe the requests made by the Pi prompts. Plain CLI task selectors read the queue.
-In 0.6.6, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
+In 0.6.7, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
 on the selected unit. To inspect a task without asking an agent to implement
 it, use the terminal commands in the [example](#before-and-after-one-task).
 
@@ -190,7 +229,7 @@ A local tokenizer alone cannot enforce that policy.
 
 ## What changes in your project
 
-**A default review changes files in your working tree.** Save your current
+**A default Spec Kit review changes files in your working tree.** Save your current
 work before the first review. The extension divides Markdown at block
 boundaries and verifies that joining the parts reproduces the source bytes.
 For a document spanning multiple pages, the original path becomes a
@@ -227,7 +266,7 @@ the target Spec Kit project, run the installation command and confirm the
 source when prompted.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.6/spec-slices-0.6.6.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.7/spec-slices-0.6.7.zip
 specify extension info spec-slices
 ```
 
@@ -248,7 +287,7 @@ adapter features. Other harnesses can call the CLI with an explicit tokenizer
 and context budget. The local tokenizer may report a different count for a
 model used by another harness.
 
-The installation URL above pins the 0.6.6 release. Check the installed scripts
+The installation URL above pins the 0.6.7 release. Check the installed scripts
 and Pi adapter against their release or Git revision when troubleshooting.
 
 ### Task units and Pi
@@ -264,7 +303,7 @@ pi list
 The npm tarball bundles the Python modules needed by the extension.
 Provide Python 3.10+ and a supported local tokenizer for review. No npm
 login is needed for public installation. To pin this release, use
-`pi install npm:@claytonfraga/spec-slices@0.6.6` for the default release. Use one adapter at a time.
+`pi install npm:@claytonfraga/spec-slices@0.6.7` for the default release. Use one adapter at a time.
 Move any manually copied `spec-slices.ts` out of Pi's extensions directory
 before restarting Pi. Keep the Spec Kit ZIP if you use its commands and hooks.
 
@@ -273,7 +312,7 @@ dependencies in the environment used to launch Pi.
 
 ```sh
 python3 -m pip install 'markdown-it-py>=3,<5'
-pi install git:github.com/claytonfraga/spec-slices@v0.6.6
+pi install git:github.com/claytonfraga/spec-slices@v0.6.7
 ```
 
 For a manual adapter installation, start from the target repository root
@@ -528,7 +567,7 @@ uses editable parts, restore the complete documents first as described
 below. From the target project root, run
 
 ```sh
-specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.6/spec-slices-0.6.6.zip
+specify extension add --force --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.7/spec-slices-0.6.7.zip
 specify extension info spec-slices
 ```
 
@@ -536,7 +575,7 @@ specify extension info spec-slices
 
 Follow the [worked example](docs/pi-workflow.md#configure-checks-before-relying-on-automatic-verification)
 to connect two units to tests, inspect the plan, approve it and advance to
-parent review. These checks are available in the 0.6.6 release.
+parent review. These checks are available in the 0.6.7 release.
 
 | Field in `specs/<feature>/unit-checks.json` | Meaning |
 |---|---|
@@ -585,7 +624,7 @@ printf '%s\n' "$MENU" | python3 -m json.tool
 
 Progress goes to standard error. The JSON menu identifies the review and
 maps logical document paths to page ranges. Stop if the command fails.
-The review covers the active feature and shared Markdown in
+The Spec Kit review covers the active feature and shared Markdown in
 `.specify/memory/`. If the feature is ambiguous, specify the directory
 name under `specs/`, for example
 

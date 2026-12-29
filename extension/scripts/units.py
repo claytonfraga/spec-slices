@@ -7,7 +7,17 @@ import sys
 TASK = re.compile(rb"^[-+*][ \t]+\[([ xX~])\][ \t]+(?:\*\*)?(T[0-9]+[A-Za-z]*(?:-[A-Za-z0-9]+)*)(?=[ \t\r\n*:]|$)")
 
 
-def items(raw, parser):
+if __package__:
+    from . import profiles
+else:
+    import profiles
+
+
+def items(raw, parser, path=None):
+    reader = profiles.reader(path) if path else None
+    if reader:
+        yield from reader.items(raw, parser)
+        return
     offsets = [0] + [m.end() for m in re.finditer(rb"\r\n?|\n", raw)]
     if offsets[-1] != len(raw):
         offsets.append(len(raw))
@@ -19,10 +29,10 @@ def items(raw, parser):
                 yield match[2].decode(), match[1].decode(), start, end
 
 
-def ranges(raw, parser):
+def ranges(raw, parser, path=None):
     # Force boundaries on both sides of each open item, leaving nested content intact.
     ends = {0, len(raw)}
-    for _, status, start, end in items(raw, parser):
+    for _, status, start, end in items(raw, parser, path):
         if status == " ":
             ends.update((start, end))
     points = sorted(ends)
@@ -91,7 +101,7 @@ def select(args, api, review):
         raise ValueError("No feature")
     path = folder / "tasks.md"
     raw = api.layout.read(path)
-    records = list(items(raw, api.MarkdownIt("commonmark").enable("table")))
+    records = list(items(raw, api.MarkdownIt("commonmark").enable("table"), path))
     order = api.task_order.check(path, raw, records)
     key, dot, number = args.task.partition(".")
     first_open = key == "next" or args.task == "resume"
@@ -122,6 +132,9 @@ def select(args, api, review):
     packet = dict(task=task, status=status, sources=sources, original=raw[start:end].decode(),
                   requirements_policy={"acceptance_automation": getattr(args, "acceptance_automation", "required"),
                                        "guidance": str(Path(__file__).resolve().parents[1] / "guidance" / "requirements.md")})
+    reader = profiles.reader(path)
+    if reader:
+        packet[reader.NAME] = reader.context(packet["original"], raw)
     return folder, raw, packet, steps
 
 
