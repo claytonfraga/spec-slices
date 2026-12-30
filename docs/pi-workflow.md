@@ -97,7 +97,7 @@ permissions still come from the project. Existing verification evidence
 remains available. The supervisor reads the queue and leaves execution
 of each check to the existing workflow.
 
-If a follow-up also produces no task closure, the adapter pauses and
+If a follow-up also produces neither a task closure nor a newly verified unit, the adapter pauses and
 reports the next task. Provider errors, invalid order and a changed
 session or feature also stop supervision. For an indispensable decision
 or permission, the agent records the reason with

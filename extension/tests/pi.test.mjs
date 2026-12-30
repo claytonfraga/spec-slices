@@ -412,6 +412,8 @@ function queueHost(t) {
     registerTool(tool) { hooks[tool.name] = tool.execute },
     async sendUserMessage(prompt) { prompts.push(prompt) },
     async exec(command, args) {
+      if (args.includes("--task")) return host.resumeResult
+      if (host.barrier) await host.barrier
       calls.push([command, args.at(-1)])
       return host.error ? { code: 1, stdout: "", stderr: host.error } :
         { code: 0, stdout: JSON.stringify(host.state), stderr: "" }
@@ -463,4 +465,53 @@ test("continuous Pi queue honors cancel, project changes, user prompts and indis
     assert.notEqual((await host.settle())?.continue, true, action)
     assert.equal(await host.settle(), undefined, action)
   }
+})
+
+test("a newly verified unit continues the same task but replayed or foreign proof cannot keep it running", async t => {
+  const host = queueHost(t)
+  await host.start()
+  const verify = async (after, next, source = host.state.scope, verified = true) => {
+    host.resumeResult = { code: 0,
+      stdout: JSON.stringify({ task: "T026", sources: [source], after, unit: next, evidence: "proof.md" }),
+      stderr: verified ? "Spec Slices | Verification passed | check.log\n" : "" }
+    await host.hooks.spec_slices_resume("call", { after, evidence: "proof.md" }, undefined, undefined, host.ctx)
+  }
+  assert.equal((await host.settle()).continue, true)
+  await verify("T026.1", "T026.2")
+  const result = await host.settle()
+  assert.equal(result.continue, true)
+  assert.match(result.entries.at(-1).content, /"after":"T026.1".*"next":"T026.2"/)
+  await verify("T026.2", "T026.3", "specs/001/slices/tasks/001.md")
+  assert.equal((await host.settle()).continue, true)
+  await verify("T026.3", "T026.4", "specs/002/tasks.md")
+  await verify("T026.3", "T026.4", host.state.scope, false)
+  assert.equal((await host.settle()).continue, true)
+  await verify("T026.2", "T026.3")
+  assert.equal((await host.settle()).continue, false)
+})
+
+test("stopping during queue inspection prevents a stale continuation", async t => {
+  const host = queueHost(t)
+  await host.start()
+  let release
+  host.barrier = new Promise(resolve => { release = resolve })
+  const settling = host.settle()
+  await host.hooks["slice-stop"]("", host.ctx)
+  release()
+  assert.equal(await settling, undefined)
+  assert.equal(await host.settle(), undefined)
+})
+
+test("no automatic continuation is armed for ordinary requests, pending user input, or a finished queue", async t => {
+  const host = queueHost(t)
+  await host.start("Use Spec Slices to describe T026.")
+  assert.equal(await host.settle(), undefined)
+  assert.equal(host.calls.length, 0)
+  await host.start()
+  assert.equal(await host.settle({ continue: true }), undefined)
+  assert.equal(await host.settle({ context: { pendingMessages: [{ role: "user" }] } }), undefined)
+  assert.equal(host.calls.length, 1)
+  host.state = { ...host.state, status: "complete", next: null, open: 0 }
+  assert.match((await host.start()).systemPrompt, /queue state.*complete/)
+  assert.equal(await host.settle(), undefined)
 })

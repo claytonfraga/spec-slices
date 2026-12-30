@@ -11,6 +11,9 @@ import { fileURLToPath } from "node:url"
 const baseline = process.env.SPEC_SLICES_BASELINE_ADAPTER
 const adapter = baseline || fileURLToPath(new URL("../pi/spec-slices.ts", import.meta.url))
 const stalled = process.argv.includes("--stalled")
+const limited = process.argv.includes("--length")
+const failed = process.argv.includes("--provider-error")
+const aborted = process.argv.includes("--abort")
 const root = mkdtempSync(join(tmpdir(), "spec-slices-continuity-pi-"))
 const agent = join(root, "agent")
 const feature = join(root, "specs", "001-fixture")
@@ -27,6 +30,12 @@ const server = createServer(async (req, res) => {
     const stage = stages.length
     const task = stage < 2 ? "T026" : "T027"
     let delta
+    if (stage === 1 && (failed || aborted)) {
+      stages.push(failed ? "provider-error" : "user-abort")
+      if (failed) return res.writeHead(400).end("Fixture provider rejected the request")
+      child.stdin.write(JSON.stringify({ type: "abort", id: "user-stop" }) + "\n")
+      return
+    }
     if (stage === 0 || (stage === 2 && !stalled)) {
       if (stage === 2) assert.match(messages, /Next eligible task: T027/)
       delta = { tool_calls: [{ index: 0, id: "call_" + stage, type: "function",
@@ -45,7 +54,7 @@ const server = createServer(async (req, res) => {
       model: "fixture", choices, ...fields,
     }) + "\n\n")
     event([{ index: 0, delta: { role: "assistant", ...delta }, finish_reason: null }])
-    event([{ index: 0, delta: {}, finish_reason: delta.tool_calls ? "tool_calls" : "stop" }])
+    event([{ index: 0, delta: {}, finish_reason: delta.tool_calls ? "tool_calls" : limited && stage === 1 ? "length" : "stop" }])
     event([], { usage: { prompt_tokens: 200, completion_tokens: 20, total_tokens: 220 } })
     res.end("data: [DONE]\n\n")
   } catch (error) {
@@ -78,6 +87,7 @@ try {
     models: [{ id: "fixture", name: "fixture", reasoning: false, input: ["text"],
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 98304, maxTokens: 32768 }],
   } } }))
+  writeFileSync(join(agent, "settings.json"), '{"retry":{"enabled":false}}')
   const env = { ...process.env, PI_CODING_AGENT_DIR: agent, XDG_STATE_HOME: join(root, "state") }
   for (const key of Object.keys(env)) if (key.startsWith("SPEC_SLICES_")) delete env[key]
   child = spawn("pi", ["--mode", "rpc", "--no-session", "--approve", "--offline", "--no-skills",
@@ -93,20 +103,24 @@ try {
       const event = JSON.parse(line)
       if (event.type === "response") assert.ok(event.success, line)
       if (event.type === "agent_settled") {
-        assert.equal(event.aborted, false)
+        assert.equal(event.aborted, aborted)
         settled = true
         break
       }
     }
     if (modelError) throw modelError
     assert.ok(settled, "Pi did not settle")
-    assert.deepEqual(stages, ["close-T026", "stop-T026", ...(baseline ? [] :
-      stalled ? ["stop-T027", "stop-T027"] : ["close-T027", "stop-T027"])])
+    const taskRemains = baseline || stalled || failed || aborted
+    assert.deepEqual(stages, ["close-T026", ...(aborted ? ["user-abort"] : failed ? ["provider-error"] :
+      ["stop-T026", ...(baseline ? [] : stalled ? ["stop-T027", "stop-T027"] : ["close-T027", "stop-T027"])])])
     assert.equal(readFileSync(join(root, "checks-ran"), "utf8"),
-      baseline || stalled ? "T026\n" : "T026\nT027\n")
-    assert.match(readFileSync(tasks, "utf8"), baseline || stalled ? /\[ \] T027/ : /\[x\] T027/)
+      taskRemains ? "T026\n" : "T026\nT027\n")
+    assert.match(readFileSync(tasks, "utf8"), taskRemains ? /\[ \] T027/ : /\[x\] T027/)
     console.log(baseline ? "Baseline settled with T027 open." :
       stalled ? "Real Pi bounded retries and retained T027 open." :
+      failed ? "Real Pi reported a provider failure and preserved T027." :
+      aborted ? "Real Pi honored the user abort and preserved T027." :
+      limited ? "Real Pi continued to T027 after an output-length stop." :
         "Real Pi continued after T026 and closed T027, with one verification per task.")
   } finally {
     clearTimeout(timer)

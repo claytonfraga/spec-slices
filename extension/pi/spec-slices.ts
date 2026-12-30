@@ -195,7 +195,11 @@ export default function (pi: ExtensionAPI) {
   }
 
   type QueueState = { status: "ready" | "complete" | "blocked", scope: string, open: number, next: string | null }
-  type QueueRun = { session: string, state: QueueState, retried: boolean }
+  type QueueCheckpoint = { task: string, after: string, evidence: string, next: string }
+  type QueueRun = {
+    session: string, state: QueueState, retried: boolean,
+    proofs: Set<string>, settledProofCount: number, checkpoint?: QueueCheckpoint,
+  }
   let queueRun: QueueRun | undefined
   let queueGeneration = 0
   const queuePrompt = "Spec Slices: continue until the queue is complete."
@@ -236,7 +240,8 @@ export default function (pi: ExtensionAPI) {
     try {
       const state = await queueState(ctx)
       if (generation !== queueGeneration || ctx.signal?.aborted || session(ctx) !== id) return
-      if (state.status === "ready") queueRun = { session: id, state, retried: false }
+      if (state.status === "ready")
+        queueRun = { session: id, state, retried: false, proofs: new Set(), settledProofCount: 0 }
       return { systemPrompt: systemPrompt + "\n" +
         (state.status === "ready" ? queueGuidance + " First eligible task: " + state.next :
           "Report this Spec Slices queue state without changing the project: " + state.status) }
@@ -280,6 +285,27 @@ export default function (pi: ExtensionAPI) {
     },
   })
 
+  function noteVerifiedUnit(run: QueueRun | undefined, result: Awaited<ReturnType<typeof invokeResume>>,
+                            ctx: ExtensionContext) {
+    if (!run || queueRun !== run || ctx.signal?.aborted || session(ctx) !== run.session ||
+        result.code !== 0 || !result.stderr.split("\n").some(line =>
+          line.startsWith("Spec Slices | Verification passed | "))) return
+    try {
+      const packet = JSON.parse(result.stdout)
+      if (!Array.isArray(packet.sources) || !packet.sources.length ||
+          !packet.sources.every((path: string) => path === run.state.scope ||
+            typeof path === "string" && dirname(path) === join(dirname(run.state.scope), "slices", "tasks")) ||
+          !/^[ST][0-9][\w-]*$/.test(packet.task) || typeof packet.after !== "string" ||
+          !packet.after.startsWith(packet.task + ".") || typeof packet.evidence !== "string") return
+      if (run.proofs.has(packet.after)) return
+      const next = packet.review_parent === true ? "check the parent task for closure" :
+        typeof packet.unit === "string" && packet.unit.startsWith(packet.task + ".") ? packet.unit : undefined
+      if (!next) return
+      run.proofs.add(packet.after)
+      run.checkpoint = { task: packet.task, after: packet.after, evidence: packet.evidence, next }
+    } catch { /* Unstructured output is not verified progress. */ }
+  }
+
   function clearRecovery() { pending = undefined }
   function contextNotice(ctx: ExtensionContext, status: string, recovery?: Recovery) {
     return JSON.stringify({
@@ -321,9 +347,13 @@ export default function (pi: ExtensionAPI) {
         used === null || signal?.aborted || ctx.signal?.aborted || session(ctx) !== recovery.session) return
     recovery.retryStarted = true
     try {
+      const run = queueRun
       const result = await invokeResume(recovery.input, ctx, recovery.session, signal, recovery.attempt)
       if (pending !== recovery || session(ctx) !== recovery.session || signal?.aborted || ctx.signal?.aborted) return
-      if (result.code === 0) return contextNotice(ctx, "context_recovered", recovery) + "\n" + result.stdout.trim()
+      if (result.code === 0) {
+        noteVerifiedUnit(run, result, ctx)
+        return contextNotice(ctx, "context_recovered", recovery) + "\n" + result.stdout.trim()
+      }
       stopped.add(recovery.attempt)
       return contextNotice(ctx, "context_recovery_stopped", recovery) + "\n" + result.stderr.trim() +
         "\n" + result.stdout.trim() + "\nContinue independent work when available."
@@ -363,8 +393,12 @@ export default function (pi: ExtensionAPI) {
           return message("A different Spec Slices resume is waiting for context recovery. Continue independent work until recovery completes.")
         return message(await retry(ctx, signal) ?? pending?.notice ?? "Spec Slices resume cancelled.")
       }
+      const run = queueRun
       const result = await invokeResume(input, ctx, id, signal)
-      if (result.code === 0) return message(result.stdout.trim())
+      if (result.code === 0) {
+        if (!signal?.aborted) noteVerifiedUnit(run, result, ctx)
+        return message(result.stdout.trim())
+      }
       const event = pressure(result)
       if (!event) throw Error([result.stderr.trim(), result.stdout.trim()].filter(Boolean).join("\n"))
       if (stopped.has(event.attempt)) return message(contextNotice(ctx, "context_recovery_stopped") +
@@ -410,16 +444,20 @@ export default function (pi: ExtensionAPI) {
         return notice(state.scope !== run.state.scope ? "Spec Slices queue paused because the feature changed." :
           "Spec Slices queue " + state.status + ".")
       }
-      const progressed = state.open < run.state.open
+      const checkpoint = run.checkpoint?.task === state.next ? run.checkpoint : undefined
+      const progressed = state.open < run.state.open || Boolean(checkpoint && run.proofs.size > run.settledProofCount)
       if (!progressed && run.retried) {
         stopQueue()
         return notice("Spec Slices queue paused at " + state.next +
-          " after a continuation without a task closure. Inspect the recorded evidence before resuming.")
+          " after a continuation without a task closure or a newly verified unit. Inspect the recorded evidence before resuming.")
       }
       run.state = state
       run.retried = !progressed
+      run.settledProofCount = run.proofs.size
+      const proof = checkpoint ? " A completed verification produced this checkpoint: " +
+        JSON.stringify(checkpoint) + ". Continue from it if it still matches the current files and evidence." : ""
       return notice("Spec Slices queue has " + state.open + " open tasks. Next eligible task: " +
-        state.next + ". " + queueGuidance + " Start from current queue and evidence.", true)
+        state.next + "." + proof + " " + queueGuidance + " Start from current queue and evidence.", true)
     } catch (error) {
       if (queueRun === run) {
         stopQueue()

@@ -134,7 +134,7 @@ Spec Slices: continue until the queue is complete.
 After a turn ends, the adapter reads the queue again and continues with
 eligible work. Use `/slice-stop` to cancel future continuations or Escape
 to interrupt the active run. The adapter permits one follow-up without a
-task closure and then pauses if the queue still shows no progress.
+task closure or newly verified unit and then pauses if the queue still shows no progress.
 See the [Pi walkthrough](docs/pi-workflow.md#one-prompt-for-the-whole-queue)
 for blocked work, approvals and recovery. `/slice-run` requests a single
 scheduled increment.
