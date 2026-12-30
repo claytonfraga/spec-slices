@@ -2,8 +2,8 @@ schema_version: "1.0"
 extension:
   id: spec-slices
   name: Spec Slices
-  version: "0.6.16"
-  description: Evidence-based requirements gates and lossless, model-aware Markdown slices for Spec Kit and TLC
+  version: "0.9.0"
+  description: Check whether a specification fits the context of a local or hosted LLM. Read lossless Markdown slices for Spec Kit and TLC when needed.
   author: "Clayton Vieira Fraga Filho (https://github.com/claytonfraga)"
 requires:
   speckit_version: ">=1.4.9"
@@ -11,7 +11,7 @@ provides:
   commands:
     - name: speckit.spec-slices.sync
       file: commands/speckit.spec-slices.sync.md
-      description: Refresh lossless Markdown slices
+      description: Check context fit and refresh slices only when needed
     - name: speckit.spec-slices.restore
       file: commands/speckit.spec-slices.restore.md
       description: Reassemble indexed Markdown before native operations

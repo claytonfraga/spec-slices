@@ -58,7 +58,7 @@ def trial(folder, original, window, reserve, policy):
         return subprocess.check_output(command, cwd=folder, env=env, timeout=300)
 
     def review():
-        return json.loads(call("--review", "--window", str(window),
+        return json.loads(call("--review", "--force-slices", "--window", str(window),
                                "--used", str(USED), "--reserve", str(reserve)))
 
     menu = review()

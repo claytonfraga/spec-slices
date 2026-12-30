@@ -35,23 +35,23 @@ class NativeTLC(TestCase):
         return json.loads(self.invoke("--feature", "loans", *args))
 
     def test_collision_and_lookup(self):
-        self.invoke("--review", reject=True)
+        self.invoke("--review", "--force-slices", reject=True)
         other = Path("specs/loans")
         other.mkdir()
         (other / "tasks.md").write_text("- [ ] T001 Different\n")
-        self.invoke("--task", "resume", "--feature", "loans", reject=True)
-        native = json.loads(self.invoke("--feature", str(self.folder), "--review"))
+        self.invoke("--task", "S2", "--feature", "loans", reject=True)
+        native = json.loads(self.invoke("--feature", str(self.folder), "--review", "--force-slices"))
         self.assertTrue(
             json.loads(self.invoke("--map", "BOOK-03", "--review-id", native["review_id"]))["pages"]
         )
         self.assertEqual(
-            json.loads(self.invoke("--feature", "specs/loans", "--task", "resume"))["task"], "T001"
+            json.loads(self.invoke("--feature", "specs/loans", "--task", "T001"))["task"], "T001"
         )
         self.assertNotIn(str(self.memory), native["files"])
         self.assertIn(".specs/STATE.md", native["files"])
 
     def test_native_packet(self):
-        packet = self.run_tlc("--task", "resume")
+        packet = self.run_tlc("--task", "S2")
         self.assertEqual(packet["task"], "S2")
         self.assertEqual(packet["tlc"]["requirements"], ["BOOK-02", "BOOK-03", "BOOK-04"])
         self.assertEqual(packet["tlc"]["checks"], [{"id": "C1", "line": 14, "proof_lines": [15]}])
@@ -63,7 +63,7 @@ class NativeTLC(TestCase):
     def test_shared_budget_and_round_trip(self):
         Path(".specify/spec-slices.json").write_text('{"task_pages":true}')
         for limit in [185, 300]:
-            review = self.run_tlc("--review", "--limit", limit)
+            review = self.run_tlc("--review", "--force-slices", "--limit", limit)
             rid = review["review_id"]
             first, last = review["files"][str(self.path)]
             self.assertGreater(last, first)
@@ -77,27 +77,28 @@ class NativeTLC(TestCase):
 
     def test_heading_and_dependency(self):
         self.path.write_text("## Slices\n### S1: Update\n**Closes**: AB-01\n### S2: End\n")
-        self.assertEqual(self.run_tlc("--task", "next")["task"], "S1")
+        self.assertEqual(self.run_tlc("--task", "S1")["task"], "S1")
         self.path.write_text("### T1: Start\n**Depends on**: T2\n### T2: End\n")
-        with self.assertRaisesRegex(ValueError, "closure cycle"):
-            self.run_tlc("--check-order")
+        self.assertEqual(self.run_tlc("--task", "T1")["task"], "T1")
+        self.assertEqual(self.run_tlc("--facts", "T1")["sources"], {str(self.path): {"requires": ["T2"]}})
 
     def test_unknown_duplicate_and_fence(self):
         for data in ["## Nothing\n", "- [ ] S1 A\n- [ ] S1 B\n", "~~~\n- [ ] S2 X\n~~~\n"]:
             self.path.write_text(data)
-            self.invoke("--task", "resume", "--feature", "loans", reject=True)
+            self.invoke("--task", "S1", "--feature", "loans", reject=True)
 
     def test_native_policy_and_unit(self):
-        (self.folder / "task-order.json").write_text('{"version":1,"requires":{"S2":["S3"]}}')
-        self.invoke("--review", "--feature", "loans", reject=True)
-        (self.folder / "task-order.json").unlink()
+        policy = self.folder / "task-order.json"
+        policy.write_text('{"version":1,"mode":"strict","requires":{"S2":["S3"]}}')
+        self.assertEqual(self.run_tlc("--facts", "S2")["sources"], {str(policy): {"requires": ["S3"]}})
+        self.assertEqual(self.run_tlc("--task", "S2")["task"], "S2")
         (self.folder / "task-units.json").write_text('{"S2":[["Edit","Check"]]}')
-        self.assertEqual(self.run_tlc("--task", "resume")["unit"], "S2.1")
+        self.assertEqual(self.run_tlc("--task", "S2.1")["unit"], "S2.1")
 
     def test_auto_discovery(self):
         self.tasks.unlink()
         self.tasks.parent.rmdir()
-        self.assertEqual(json.loads(self.invoke("--task", "next"))["task"], "S2")
+        self.assertEqual(json.loads(self.invoke("--task", "S2"))["task"], "S2")
 
     def test_equivalent_budget(self):
         sample = b"## Example\n\n" + b"- x\n" * 100
@@ -111,7 +112,7 @@ class NativeTLC(TestCase):
         self.path.write_bytes(self.raw + b"\n~~~\n**C9** - Example BOOK-03\nProof: ignored\n~~~\n")
         self.assertEqual(len(self.run_tlc("--task", "S2")["tlc"]["checks"]), 1)
         self.path.write_text("### T1: Start\n~~~\n**Depends on**: T9\n~~~\n")
-        self.assertEqual(self.run_tlc("--task", "next")["task"], "T1")
+        self.assertEqual(self.run_tlc("--facts", "T1")["sources"], {})
 
     def test_no_cross_profile_unit_approval(self):
         (self.folder / "unit-checks.json").write_text('{"S2":[{"id":"ok","argv":["true"]}]}')
@@ -124,6 +125,7 @@ class NativeTLC(TestCase):
         self.path.unlink()
         spec = self.folder / "spec.md"
         spec.write_text("# Requirements\n\nBOOK-01 Read.\n")
-        review = self.run_tlc("--review")
+        review = self.run_tlc("--review", "--force-slices")
         self.assertEqual(set(review["files"]), {str(spec), ".specs/STATE.md"})
-        self.invoke("--check-order", "--feature", "loans", reject=True)
+        with self.assertRaisesRegex(FileNotFoundError, "tasks.md"):
+            self.run_tlc("--task", "S1")

@@ -20,10 +20,10 @@ from markdown_it import MarkdownIt
 
 if __package__:
     from .console import Console
-    from . import layout, harness, units, budget, task_order, profiles, elements
+    from . import layout, harness, units, budget, facts, fit, profiles, elements, review
 else:
     from console import Console
-    import layout, harness, units, budget, task_order, profiles, elements
+    import layout, harness, units, budget, facts, fit, profiles, elements, review
 
 
 class LocalOnly(HTTPRedirectHandler):
@@ -94,11 +94,6 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
     if ceiling is not None:
         cap = min(cap, ceiling)
     files = list(inputs())
-    def check_orders():
-        for source in files:
-            if source.name == "tasks.md":
-                task_order.check(source)
-    check_orders()
     root = Path(".specify/.spec-slices")
     if root.resolve() != Path.cwd() / root:
         raise ValueError("Unsafe output directory")
@@ -170,7 +165,6 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
     if {str(p): digest(layout.read(p)) for p in inputs()} != {
             k: v["sha256"] for k, v in manifest["files"].items()}:
         raise ValueError("Inputs changed, retry")
-    check_orders()
     payload = json.dumps(manifest, ensure_ascii=False, indent=2).encode()
     name = root / (digest(payload) + ".json")
     with tempfile.NamedTemporaryFile(dir=root, delete=False) as temp:
@@ -226,85 +220,10 @@ def discover(url, requested):
     return url, endpoint(url, requested)
 
 
-def schedule_queue(args, folder, progress):
-    if __package__:
-        from . import resources, schedule
-    else:
-        import resources, schedule
-
-    model, window, slots, metrics, hardware = "", 0, [], {}, {}
-    server_window = None
-    resolved = issue = None
-    local = False
-    try:
-        harness.apply(args)
-    except harness.MissingContext as exc:
-        issue = str(exc)
-    else:
-        local = not args.portable
-        if not local:
-            model, window = args.model, args.capacity
-        else:
-            try:
-                if args.origin == "llama-server":
-                    url, (model, window, _) = discover(args.url, args.model)
-                else:
-                    url = args.url
-                    model, window, _ = endpoint(url, args.model, pi_local=True)
-                server_window = window
-                slots, metrics, hardware = resources.collect(url)
-            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
-                issue = f"Cannot verify selected local model or capacity ({type(exc).__name__})"
-        if window:
-            try:
-                resolved = budget.report(args, window, progress)
-            except budget.ContextPressure as exc:
-                issue = str(exc)
-                resolved = dict(exc.context, limiting_factor="insufficient", slice_budget=0)
-            window = resolved["effective_ctx"]
-
-    def validate_capacity():
-        if not issue and args.refresh and args.refresh() != args.snapshot:
-            raise ValueError("Host context changed. Retry with a fresh measurement")
-        if local and args.worker_id and resolved and not issue and args.used is not None:
-            required = args.used + resolved["reserve_budget"] + resolved["slice_budget"]
-            observed = schedule.local_capacity(slots, metrics, hardware, required, [])
-            if observed is not None:
-                current = endpoint(url, model, pi_local=args.origin != "llama-server")[:2]
-                fresh = schedule.local_capacity(*resources.collect(url), required, [])
-                if current != (model, server_window) or fresh != observed:
-                    raise ValueError("Local model or capacity changed. Retry with a fresh measurement")
-
-    if args.current_session and (not args.refresh or not getattr(args, "snapshot", None)):
-        raise ValueError("Current-session selection requires an active host measurement")
-    telemetry = args.workers.copy()
-    if args.agent_workers is not None:
-        telemetry["agent_workers"] = args.agent_workers
-    isolated = telemetry.get("isolated_workers")
-    if local and args.isolated_runtime and isolated is None:
-        isolated = len(slots)
-        telemetry["isolated_workers"] = isolated
-    decision = schedule.plan(
-        folder, window, args.used, resolved["reserve_budget"] if resolved and not issue else None,
-        slots, metrics, hardware, model, slice_budget=resolved["slice_budget"] if resolved else 0,
-        caller=args.agent_workers, local=local, isolated=isolated,
-        available=telemetry.get("available_workers"), occupied=telemetry.get("occupied_workers"),
-        infrastructure=telemetry.get("infrastructure_workers"), exclude=args.exclude_task,
-        worker=args.worker_id, claim=bool(args.worker_id), validate=validate_capacity,
-        current_session=args.current_session, inspect=args.candidates, choose=args.choose, queue_version=args.queue_version, reason=args.reason)
-    if issue:
-        decision["reasons"].append(issue)
-    decision["integration_order"] = [row["story"] for row in decision["assignments"]]
-    decision.update(model=model, window=window, slots=len(slots), hardware=hardware,
-                    metrics=metrics, budget=resolved, harness=args.origin if model else None,
-                    telemetry=telemetry)
-    return decision
-
-
 def main():
     parser = argparse.ArgumentParser(
         description="Index Spec Kit documents and read exact source passages.",
-        epilog="Run --review first, then use its --review-id with --map, --page or --status.")
+        epilog="Use --assess to inspect document fit. If --review returns a review ID, use it to read pages.")
     parser.add_argument("-q", "--quiet", action="store_true",
                         help="hide progress on stderr but keep errors")
     parser.add_argument("--url",
@@ -322,35 +241,17 @@ def main():
     parser.add_argument("--read", type=int, metavar="MAX_TOKENS",
                         help="emit matching slices within the given limit")
     actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--assess", action="store_true", help="assess the active specification without writing files")
+    parser.add_argument("--force-slices", action="store_true", help="request a page menu even for a short document")
     actions.add_argument("--budget", action="store_true", help="show the resolved per-slot token budget")
     parser.add_argument("--explain", action="store_true", help="explain --budget")
-    actions.add_argument("--schedule", action="store_true",
-                         help="plan independent tasks without launching workers")
-    actions.add_argument("--pull", action="store_true", help="select ready work and optionally reserve one task")
-    actions.add_argument("--candidates", action="store_true", help="inspect all open tasks and queue version without reserving")
-    parser.add_argument("--choose", metavar="TASK", help="reserve this eligible ID in assisted pull mode")
-    parser.add_argument("--queue-version", help="queue version returned by --candidates")
-    parser.add_argument("--reason", help="brief public justification for --choose (1-240 printable characters)")
-    actions.add_argument("--release-worker", metavar="ID", help="release a local worker reservation")
-    parser.add_argument("--worker-id", help="unique local worker identity for pull or reserved resume")
-    parser.add_argument("--agent-workers", type=int, help="optional total worker ceiling, including zero")
-    parser.add_argument("--current-session", action="store_true",
-                        help="choose work for the measured session itself, without launching workers")
-    parser.add_argument("--isolated-runtime", action="store_true",
-                        help="caller can isolate workers for measured local server slots")
-    parser.add_argument("--exclude-task", action="append", default=[],
-                        help="skip this task for this pull only (repeatable)")
-    actions.add_argument("--task", help="show a task or one unit, e.g. next, resume, T010 or T010.2")
-    actions.add_argument("--check-order", action="store_true", help="check closure dependencies offline")
-    actions.add_argument("--preview-migration", action="store_true", help="simulate assisted pull without changing the queue")
-    actions.add_argument("--queue-state", action="store_true", help="read queue state without context or verification")
+    actions.add_argument("--task", help="Read a specific task or unit by exact ID")
+    actions.add_argument("--facts", metavar="ID", help="Read declared links for one ID without selecting work")
     actions.add_argument("--check-plan", action="store_true", help="inspect the unit verification plan offline")
     actions.add_argument("--approve-checks", metavar="SHA256", help="approve the inspected verification plan locally")
     actions.add_argument("--verify-unit", metavar="UNIT", help="run configured checks for a task or unit offline")
     actions.add_argument("--gate-unit", metavar="UNIT", help="evaluate an opt-in typed verification gate offline")
     parser.add_argument("--receipt", metavar="ID", help="revalidate a local typed gate receipt without repeating checks")
-    parser.add_argument("--after", metavar="UNIT", help="resume after this verified unit of the selected task")
-    parser.add_argument("--evidence", metavar="FILE", help="project-relative evidence file for --after")
     actions.add_argument("--restore", action="store_true", help="restore all indexed Markdown offline")
     parser.add_argument("--keep-originals", action="store_true", help="only build a review, without converting documents")
     actions.add_argument("--review", action="store_true",
@@ -369,100 +270,32 @@ def main():
                         help="set an upper bound on tokens per page")
     parser.add_argument("--review-id",
                         help="use the ID returned by --review")
-    parser.add_argument("--context-session", help="opaque host identity for a recoverable --task resume")
-    parser.add_argument("--retry-context", metavar="ATTEMPT",
-                        help="retry a saved --task resume with current context usage")
     args = parser.parse_args()
-    if args.worker_id is not None and not (args.pull or args.task == "resume"):
-        parser.error("--worker-id requires --pull or --task resume")
-    for worker in (args.worker_id, args.release_worker):
-        if worker is not None and not re.fullmatch(r"[a-zA-Z0-9_.-]{1,128}", worker):
-            parser.error("Invalid worker ID")
-    if args.current_session:
-        if not (args.candidates or (args.pull and args.worker_id)) or args.isolated_runtime:
-            parser.error("--current-session requires --candidates or --pull --worker-id without --isolated-runtime")
-        if any(value is not None for value in (args.url, args.model, args.window, args.used, args.reserve)):
-            parser.error("--current-session requires host measurements without context overrides")
-    choice = (args.choose, args.queue_version, args.reason)
-    if any(v is not None for v in choice) and not (args.pull and args.worker_id and all(choice)):
-        parser.error("Use --pull --worker-id ID --choose TASK --queue-version DIGEST --reason TEXT")
-    args.schedule = args.schedule or args.pull or args.candidates
+    if any(value is not None and not value.strip() for value in (args.facts, args.task)):
+        parser.error("Supply one task ID")
     if args.receipt is not None and args.gate_unit is None:
         parser.error("--receipt requires --gate-unit")
-    if args.context_session is not None or args.retry_context is not None:
-        if args.task != "resume" or (args.context_session is not None and
-                                    not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", args.context_session)):
-            parser.error("Context recovery options require --task resume and a valid context session")
-    if args.explain and not args.budget:
-        parser.error("--explain requires --budget")
-    if args.budget and args.find is not None:
-        parser.error("--budget cannot search sources")
-    if args.agent_workers is not None and (not args.schedule or args.agent_workers < 0):
-        parser.error("--agent-workers requires --schedule or --pull and a nonnegative ceiling")
-    if (args.isolated_runtime or args.exclude_task) and not args.schedule:
-        parser.error("--isolated-runtime and --exclude-task require --schedule or --pull")
-    if args.schedule and (args.find is not None or args.limit is not None):
-        parser.error("--schedule cannot search or change the page limit")
-    if args.after is not None or args.evidence is not None:
-        if args.task != "resume" or not args.after or not args.evidence:
-            parser.error("Use --task resume --after UNIT --evidence FILE")
-    # Classify parsed operations, never raw argument strings. Task reads may
-    # run verification, persist recovery state or write review artifacts.
-    shared = args.queue_state or args.check_order or args.preview_migration or (
-        args.schedule and args.worker_id is None)
-    with layout.workspace_lock(shared=shared):
+    if args.force_slices and not args.review:
+        parser.error("--force-slices requires --review")
+    with layout.workspace_lock(shared=bool(args.task or args.facts or args.budget or args.assess)):
         execute(args, parser)
 
 
 def execute(args, parser):
-    if (args.check_order or args.queue_state or args.preview_migration or args.release_worker
-            or args.task or args.schedule or args.review):
-        if __package__:
-            from . import review
-        else:
-            import review
+    if args.facts:
         folder = review.scope(args.feature)
-        path = folder / "tasks.md" if folder else None
-        if args.release_worker:
-            if __package__:
-                from . import leases
-            else:
-                import leases
-            if not folder:
-                raise ValueError("No feature")
-            print(json.dumps(leases.release(folder, args.release_worker)))
-            return
-        if args.queue_state or args.preview_migration:
-            if (any(v is not None for v in (args.find, args.read, args.limit, args.focus, args.review_id))
-                    or args.keep_originals):
-                action = "--queue-state" if args.queue_state else "--preview-migration"
-                parser.error(f"{action} only selects a feature")
-            if not path or not path.is_file():
-                raise ValueError("No feature tasks.md")
-            operation = task_order.preview_migration if args.preview_migration else task_order.queue_state
-            print(json.dumps(operation(path)))
-            return
-        if args.check_order:
-            if (args.find is not None or args.read is not None or args.limit is not None
-                    or args.focus is not None or args.review_id is not None or args.keep_originals):
-                parser.error("--check-order only selects a feature")
-            if not path or not path.is_file():
-                raise ValueError("No feature tasks.md")
-            result = task_order.check(path)
-            evidence = "receipts" if (result or {}).get("selection") == "assisted" else "not-evaluated"
-            print(json.dumps(dict(status="consistent" if result else "no-policy",
-                                  evidence=evidence, **(result or {}))))
-            return
-        if path and path.is_file():
-            task_order.check(path)
+        if not folder:
+            raise ValueError("Missing feature")
+        print(json.dumps(facts.describe(folder / "tasks.md", args.facts)))
+        return
     if args.check_plan or args.approve_checks is not None or args.verify_unit is not None or args.gate_unit is not None:
         if any(v is not None for v in (args.find, args.read, args.focus, args.review_id,
                                         args.limit)) or args.keep_originals:
             parser.error("Verification can select a feature, not review or context options")
         if __package__:
-            from . import review, verification
+            from . import verification
         else:
-            import review, verification
+            import verification
         result = (verification.evaluate_gate(args, sys.modules[__name__], review) if args.gate_unit is not None else
                   verification.manual(args, sys.modules[__name__], review))
         print(json.dumps(result, ensure_ascii=False))
@@ -480,11 +313,11 @@ def execute(args, parser):
     lookup = args.page is not None or args.map is not None or args.status
     if lookup != (args.review_id is not None):
         parser.error("Use --review-id with --page, --map or --status")
-    if not args.review and ((args.feature is not None and not (args.task or args.schedule)) or args.focus is not None):
+    if not args.review and ((args.feature is not None and not (args.task or args.assess)) or args.focus is not None):
         parser.error("--feature and --focus require --review")
-    if (lookup or args.review or args.task) and args.find is not None:
+    if (lookup or args.review or args.task or args.assess) and args.find is not None:
         parser.error("Use --map for reviews")
-    if args.limit is not None and not (lookup or args.review or args.task or args.budget):
+    if args.limit is not None and not (lookup or args.review or args.assess or args.task or args.budget):
         parser.error("--limit requires a review or task")
     if args.read is not None and not args.find:
         parser.error("--read requires --find")
@@ -500,12 +333,14 @@ def execute(args, parser):
         print(json.dumps(dict(restored=restored)))
         progress.done(f"Documents restored: {restored}")
         return
-    if args.schedule:
-        if folder is None:
-            raise ValueError("No feature")
-        print(json.dumps(schedule_queue(args, folder, progress), ensure_ascii=False))
+    automatic = args.assess or (args.review and not args.force_slices)
+    try:
+        harness.apply(args)
+    except harness.MissingContext as error:
+        if not automatic:
+            raise
+        print(json.dumps(fit.unknown(str(error)), ensure_ascii=False))
         return
-    harness.apply(args)
     pi_local = args.origin != "llama-server"
     if args.portable:
         model, window, count = args.model, args.capacity, args.count
@@ -526,13 +361,15 @@ def execute(args, parser):
         new_model, new_window, _ = endpoint(url, model, pi_local=True) if pi_local else endpoint(url, model)
         if (new_model, new_window) != initial:
             raise ValueError("Model or window changed")
-    if lookup or args.review or args.task:
-        if __package__:
-            from . import review
-        else:
-            import review
-        if not args.task:
-            return review.run(args, initial, count, validate, sys.modules[__name__], progress)
+    if automatic:
+        assessment = fit.assess(args, sys.modules[__name__], review, initial, count, validate)
+        if args.assess or assessment["status"] != "slice" or not assessment["slice_budget"]:
+            print(json.dumps(assessment, ensure_ascii=False))
+            progress.done(assessment["message"])
+            return
+        args.assessment = assessment
+    if lookup or args.review:
+        return review.run(args, initial, count, validate, sys.modules[__name__], progress)
     if args.task:
         return units.emit(args, sys.modules[__name__], review, count, initial, validate, progress)
     resolved = budget.report(args, initial[1], progress)

@@ -1,5 +1,11 @@
 # Synthetic experiments
 
+Spec Slices lets local and hosted language models read selected passages
+when a specification exceeds the available context. These experiments
+measure document access and preservation. A shorter input can matter on
+resource-constrained machines, but token counts alone cannot establish
+a reduction in latency or memory use.
+
 All examples start from generated data. The [contributor guide](CONTRIBUTING.md)
 describes the controls for independent replications.
 
@@ -37,9 +43,9 @@ temporary copies. It tests publication of indexes, literal lookup, page
 delivery, repeat reviews and restoration with socket access disabled.
 
 See the [observations](results.md), [budget comparison](hybrid-budget.md),
-[synthetic scoring criteria](rubric.md), [adaptive scheduling](adaptive-pull.md)
-and [evidence comparison](evidence-gate.md). For a single-worker assisted
-selection demonstration, run `python3 -B experiments/assisted_pull.py .`
+[synthetic scoring criteria](rubric.md) and [evidence comparison](evidence-gate.md).
+For context fit and document preservation, run
+`PYTHONPATH=extension python3 -B -m unittest discover -s extension/tests -p test_fit.py`
 from the checkout root.
 
 ## Optional model runs

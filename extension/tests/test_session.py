@@ -38,16 +38,16 @@ class SessionBudget(unittest.TestCase):
         self.assertEqual(result["slice_budget"], 983)
         self.assertEqual(result["tokenizer"], "utf8-bytes-estimate")
         self.assertIsNone(result["server_slot_ctx"])
-        menu = json.loads(self.invoke("--review"))
+        menu = json.loads(self.invoke("--review", "--force-slices"))
         self.assertIn("Return a book", self.invoke("--page", 1, "--review-id", menu["review_id"]))
-        self.invoke("--task", "resume")
+        self.invoke("--task", "T010")
         slices.endpoint.assert_not_called()
 
     def test_no_stale_model_or_fallback(self):
         self.record("turn_context", model="other")
         self.invoke("--budget", reject=True)
         os.environ["CODEX_THREAD_ID"] = "../../*"
-        self.invoke("--review", reject=True)
+        self.invoke("--review", "--force-slices", reject=True)
         slices.endpoint.assert_not_called()
 
     def test_context_pressure_and_reserve(self):
@@ -59,7 +59,6 @@ class SessionBudget(unittest.TestCase):
             self.assertEqual(result["harness_reserve"], 7500)
             self.invoke("--budget", "--window", 17000, reject=True)
             self.invoke("--budget", "--model", "wrong", reject=True)
-            self.assertEqual(json.loads(self.invoke("--schedule"))["workers"], 0)
         slices.endpoint.assert_not_called()
 
     def test_remote_pi(self):
@@ -75,7 +74,7 @@ class SessionBudget(unittest.TestCase):
         for data in ([], {}, dict(model="x", window=True), dict(model="x", window=32768, used=-1),
                      dict(model="x", window=8192, url="https://example.org")):
             with patch.dict(os.environ, SPEC_SLICES_CONTEXT=json.dumps(data)):
-                self.invoke("--review", reject=True)
+                self.invoke("--review", "--force-slices", reject=True)
         slices.endpoint.assert_not_called()
 
     def test_live_session_wins_over_endpoint(self):
@@ -95,7 +94,7 @@ class SessionBudget(unittest.TestCase):
         path = Path.cwd() / "active.json"
         os.environ["SPEC_SLICES_CONTEXT_FILE"] = str(path)
         path.write_text(json.dumps(dict(model="model-a", window=32000, used=1300)))
-        menu = json.loads(self.invoke("--review", "--keep-originals"))
+        menu = json.loads(self.invoke("--review", "--force-slices", "--keep-originals"))
         self.assertEqual(menu["model"], "model-a")
         path.write_text(json.dumps(dict(model="model-b", window=64000, used=500)))
         budget = json.loads(self.invoke("--budget"))
@@ -116,7 +115,7 @@ class SessionBudget(unittest.TestCase):
         with patch("scripts.session.codex", side_effect=[
                 dict(model="a", window=32768, used=100),
                 dict(model="b", window=32768, used=200)]):
-            self.invoke("--review", reject=True)
+            self.invoke("--review", "--force-slices", reject=True)
         self.assertEqual(self.tasks.read_bytes(), original)
 
     def test_nested_harness_uses_innermost_selection(self):

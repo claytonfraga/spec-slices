@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.0
+
+- Assess the active Markdown against the measured context before slicing.
+  A fitting specification remains intact. Missing usage stays unknown.
+- Read tasks by exact ID and inspect literal declarations with `--facts`.
+  The calling model interprets requirements and dependencies.
+- **Breaking change.** Remove scheduling, worker reservations, automatic
+  continuation, queue management, hardware probes and implicit task selection.
+  Use `--verify-unit` or `--gate-unit` explicitly for approved checks.
+- Replace the Pi orchestration tools with a read-only assessment. Preserve
+  document restoration, budget discovery, source navigation and evidence checks.
+
+## Earlier releases
+Historical entries below describe retired interfaces.
+
 ## 0.6.16
 
 - Let read-only queue queries share a POSIX lock and retry short contention

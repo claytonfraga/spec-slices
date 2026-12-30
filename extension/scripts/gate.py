@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 import re
 import stat
-import subprocess
 from tempfile import NamedTemporaryFile
 import xml.etree.ElementTree as ET
 
@@ -297,7 +296,7 @@ def enroll(root, receipt):
         return
 
     # Legacy receipts lack a per-unit index. Require a uniquely latest result,
-    # including failed attempts. Do not write during a migration preview.
+    # including failed attempts.
     timestamp = (root / token / "result.json").stat().st_mtime_ns
     for candidate in root.glob("verify-*"):
         if candidate.name == token or candidate.is_symlink() or not RECEIPT_ID.fullmatch(candidate.name):
@@ -319,25 +318,3 @@ def latest(root, unit):
     if index.get("sha256") != _digest(receipt):
         raise ValueError("Interrupted verification or changed receipt")
     return receipt
-
-
-def corresponding_revision(receipt, head):
-    """A disjoint descendant is acceptable only alongside an exact binding."""
-    base = receipt.get("revision")
-    if "revision" not in receipt:
-        return False
-    if base is None or head is None:
-        # Standalone (non-Git) projects still have the complete content binding.
-        cwd = Path.cwd()
-        return base is head and not any((d / ".git").is_file() or (d / ".git/HEAD").exists()
-                                        for d in (cwd, *cwd.parents))
-    if not isinstance(base, str) or not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", base):
-        return False
-    if head == base:
-        return True
-    try:
-        process = subprocess.run(["git", "merge-base", "--is-ancestor", base, head],
-                                 capture_output=True, timeout=5)
-        return process.returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False

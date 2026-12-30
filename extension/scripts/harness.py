@@ -77,7 +77,6 @@ def apply(args):
     args.portable = False
     args.tokenizer = "llama-server"
     args.refresh = None
-    args.workers = {}
     args.effort = None
     target = options.get("harness")
     codex_id = os.getenv("CODEX_THREAD_ID") or os.getenv("CODEX_SESSION_ID")
@@ -92,7 +91,7 @@ def apply(args):
         args.refresh = lambda: session.native(session.codex(), "Codex")
     elif "SPEC_SLICES_CONTEXT" in os.environ or "SPEC_SLICES_CONTEXT_FILE" in os.environ:
         args.refresh = session.snapshot
-    elif target == "pi" and not args.schedule:
+    elif target == "pi":
         info = configured()
     elif target in ("pi", "codex"):
         raise MissingContext(f"No active {target} session")
@@ -111,7 +110,6 @@ def apply(args):
     if args.refresh:
         info = args.refresh()
         args.snapshot = info
-        args.workers = session.workers(info)
     if args.refresh and not native_pi:
         name = info.get("harness", "generic")
         if not isinstance(name, str) or not name.strip():
@@ -132,7 +130,7 @@ def apply(args):
     args.effort = info.get("effort")
     if args.effort is not None and not isinstance(args.effort, str):
         raise ValueError("Invalid reasoning effort")
-    if args.refresh == session.snapshot and args.workers and args.model and args.window is not None:
+    if args.refresh == session.snapshot and args.model and args.window is not None:
         info = {"model": args.model, "window": args.window, **info}
     model = info.get("model")
     if model is None or info.get("window") is None:

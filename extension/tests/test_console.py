@@ -99,7 +99,7 @@ class ConsoleTests(unittest.TestCase):
         found = json.loads(run("--find", "T010"))
         self.assertEqual(found["matches"][0]["source"], self.path)
         self.assertEqual(run("--find", "T010", "--read", "512"), self.expected)
-        review = json.loads(run("--review"))
+        review = json.loads(run("--review", "--force-slices"))
         ref = ("--review-id", review["review_id"])
         self.assertEqual(json.loads(run("--map", "T010", *ref))["pages"], [1])
         self.assertEqual(run("--page", "1", *ref), self.expected)
@@ -112,7 +112,7 @@ class ConsoleTests(unittest.TestCase):
         self.check_workflow(True)
 
     def test_progress_is_available_before_completion(self):
-        with subprocess.Popen([sys.executable, str(CLI), "--review"], cwd=self.root,
+        with subprocess.Popen([sys.executable, str(CLI), "--review", "--force-slices"], cwd=self.root,
                               env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
             first = proc.stderr.readline()
             data, log = proc.communicate(timeout=15)
@@ -125,7 +125,7 @@ class ConsoleTests(unittest.TestCase):
         self.assertNotIn(b"Return a book", log)
 
     def test_no_results_offer_an_alternative(self):
-        menu = json.loads(self.invoke("--review"))
+        menu = json.loads(self.invoke("--review", "--force-slices"))
         run = subprocess.run([sys.executable, str(CLI), "--map", "unlisted",
                               "--review-id", menu["review_id"]], cwd=self.root,
                              env=self.env, capture_output=True, timeout=15, check=True)
@@ -142,7 +142,7 @@ class ConsoleTests(unittest.TestCase):
         self.server.fail_tokenization = True
         for quiet in (False, True):
             with self.subTest(quiet=quiet):
-                error = self.invoke("--review", quiet=quiet, fail=True)
+                error = self.invoke("--review", "--force-slices", quiet=quiet, fail=True)
                 self.assertIn(b"503", error)
 
 

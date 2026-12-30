@@ -3,7 +3,7 @@ name: Spec Slices CI and release
 on:
   pull_request:
   push:
-    branches: [release/0.6]
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
@@ -39,15 +39,13 @@ jobs:
           grep -Fx "version: \"$version\"" CITATION.cff
           if [[ "$REF" == refs/tags/* ]]; then
             test "$REF" = "refs/tags/v$version"
-            git merge-base --is-ancestor HEAD origin/release/0.6
+            git merge-base --is-ancestor HEAD origin/main
           fi
       - name: Run Python and Pi tests
         run: |
           python3 -m pip install -r extension/requirements.txt jsonschema==4.25.1
           PYTHONPATH=extension python3 -B -m unittest discover -s extension/tests
           python3 -B extension/tests/check_schemas.py
-          python3 -B experiments/adaptive_pull.py .
-          python3 -B experiments/assisted_pull.py .
           node --test extension/tests/pi.test.mjs
           python3 -B extension/tests/corpus.py
           python3 -B extension/tests/portability.py
@@ -57,19 +55,8 @@ jobs:
           trap 'rm -rf "$baseline"' EXIT
           git archive v0.6.8 | tar -x -C "$baseline"
           python3 -B experiments/evidence_gate_compare.py "$baseline" "$PWD"
-      - name: Verify context recovery in the real Pi lifecycle
-        run: |
-          npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-recovery-live.mjs
-          npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-recovery-live.mjs --fallback --typed
-      - name: Verify continuous work in the real Pi lifecycle
-        run: |
-          npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-continuity-live.mjs
-          npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-adaptive-live.mjs
-          npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-assisted-live.mjs
-          for scenario in --pull --stalled --length --provider-error --abort; do
-            npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-continuity-live.mjs "$scenario"
-          done
-          npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-recovery-live.mjs --fallback --typed --continuous
+      - name: Verify assessment in an isolated Pi session
+        run: npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-assess-live.mjs
       - name: Validate typed gate with Playwright JUnit
         run: |
           runner=$(mktemp -d)

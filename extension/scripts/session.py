@@ -10,18 +10,8 @@ class MissingContext(ValueError):
     """No usable measurement from the selected host."""
 
 
-WORKER_FIELDS = {"isolated_workers", "available_workers", "occupied_workers", "infrastructure_workers"}
-
-
-def workers(info):
-    values = {}
-    for key in sorted(WORKER_FIELDS):
-        value = info.get(key)
-        if value is not None:
-            if type(value) is not int or value < 0:
-                raise ValueError(f"Expected a nonnegative {key} count")
-            values[key] = value
-    return values
+# Ignore legacy snapshot fields without interpreting them.
+_LEGACY_FIELDS = {"isolated_workers", "available_workers", "occupied_workers", "infrastructure_workers"}
 
 
 def codex():
@@ -72,17 +62,15 @@ def snapshot():
             raise MissingContext("Cannot read SPEC_SLICES_CONTEXT_FILE") from exc
     info = json.loads(raw)
     fields = {"model", "window", "used", "output", "reserve", "harness", "tokenizer_url", "effort"}
-    if not isinstance(info, dict) or set(info) - fields - WORKER_FIELDS:
+    if not isinstance(info, dict) or set(info) - fields - _LEGACY_FIELDS:
         raise ValueError("Invalid SPEC_SLICES_CONTEXT")
-    workers(info)
-    return info
+    return {k: v for k, v in info.items() if k in fields}
 
 
 def native(info, name):
     """Supplement native measurements without replacing the host's model or endpoint."""
     if not isinstance(info, dict):
         raise ValueError(f"Invalid {name} session")
-    workers(info)
     if not ("SPEC_SLICES_CONTEXT" in os.environ or "SPEC_SLICES_CONTEXT_FILE" in os.environ):
         return info
     extra = snapshot()
@@ -90,10 +78,6 @@ def native(info, name):
             str(extra.get("harness", name)).casefold() != name.casefold()):
         return info  # Inherited snapshot for another host or model.
     merged = info.copy()
-    for field, value in workers(extra).items():
-        combine = max if field == "occupied_workers" else min
-        old = merged.get(field)
-        merged[field] = value if old is None else combine(old, value)
     for field in ("reserve", "output"):
         if field in extra:
             value = extra[field]

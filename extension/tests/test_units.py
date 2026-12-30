@@ -20,7 +20,7 @@ class TaskViews(unittest.TestCase):
         self.units = self.tasks.with_name("task-units.json")
 
     def test_restore_and_live_index(self):
-        self.invoke("--review")
+        self.invoke("--review", "--force-slices")
         blocks = slices.layout.parts(self.tasks)
         self.assertEqual(b"".join(blocks), self.original)
         for key in ("T010", "T013"):
@@ -28,7 +28,7 @@ class TaskViews(unittest.TestCase):
             self.assertTrue(Path(packet["sources"][0]).read_bytes().endswith(packet["original"].encode()))
         self.invoke("--restore")
         self.assertEqual(self.tasks.read_bytes(), self.original)
-        self.assertEqual(json.loads(self.invoke("--task", "next"))["task"], "T010")
+        self.assertEqual(json.loads(self.invoke("--task", "T010"))["task"], "T010")
 
     def test_unit_and_limits(self):
         self.units.write_text('{"T010":[["Return book","Verify receipt"]]}')
@@ -37,7 +37,7 @@ class TaskViews(unittest.TestCase):
         for bad in ("T010.0", "T010.2", "T01", "T010.", "T010.-1"):
             self.invoke("--task", bad, reject=True)
         self.invoke("--task", "T010.1", "--limit", 8, reject=True)
-        self.invoke("--task", "next", "--used", 8191, reject=True)
+        self.invoke("--task", "T010", "--used", 8191, reject=True)
 
     def test_requirement_policy_defaults_and_project_overrides(self):
         packet = json.loads(self.invoke("--task", "T010"))
@@ -55,38 +55,22 @@ class TaskViews(unittest.TestCase):
         config.write_text('{"requirements":true}')
         self.invoke("--task", "T010", reject=True)
 
-    def test_resume_returns_one_check_without_advancing_the_parent(self):
-        self.assertEqual(json.loads(self.invoke("--task", "resume"))["units"], {})
+    def test_read_units_in_any_order_without_changing_parent(self):
+        self.assertEqual(json.loads(self.invoke("--task", "T010"))["units"], {})
         self.units.write_text('{"T010":[["Return","Verify receipt"],["Log","Verify actor"]]}')
-        self.invoke("--review")
-        first = json.loads(self.invoke("--task", "resume"))
-        self.assertEqual((first["unit"], first["check"]), ("T010.1", "Verify receipt"))
-        Path("proof.txt").write_text("Receipt test passed")
-        def after(unit):
-            return json.loads(self.invoke("--task", "resume", "--after", unit, "--evidence", "proof.txt"))
-        second = after("T010.1")
-        self.assertEqual((second["unit"], second["check"]), ("T010.2", "Verify actor"))
-        self.assertTrue(after("T010.2")["review_parent"])
-        self.assertEqual(json.loads(self.invoke("--task", "resume")), first)
-        self.assertEqual(json.loads(self.invoke("--task", "next"))["task"], "T010")
+        self.invoke("--review", "--force-slices")
+        parent = json.loads(self.invoke("--task", "T010"))
+        self.assertEqual(parent["units"], {"T010.1": "Return", "T010.2": "Log"})
+        for unit, check in (("T010.2", "Verify actor"), ("T010.1", "Verify receipt")):
+            packet = json.loads(self.invoke("--task", unit))
+            self.assertEqual((packet["unit"], packet["check"]), (unit, check))
+        self.assertEqual(json.loads(self.invoke("--task", "T010")), parent)
         self.assertEqual(slices.layout.read(self.tasks), self.original)
-
-    def test_resume_refuses_invalid_progress(self):
-        self.units.write_text('{"T010":[["Return","Verify receipt"]]}')
-        Path("proof").write_text("result")
-        Path("empty").touch()
-        Path("link").symlink_to("proof")
-        for bad in ("T010.0", "T010.2", "T013.1", "next.1"):
-            self.invoke("--task", "resume", "--after", bad, "--evidence", "proof", reject=True)
-        for bad in ("empty", "missing", "link", ".", "../proof", str(Path("proof").resolve())):
-            self.invoke("--task", "resume", "--after", "T010.1", "--evidence", bad, reject=True)
-        self.invoke("--task", "resume", "--after", "T010.1", reject=True)
-        self.invoke("--task", "next", "--after", "T010.1", "--evidence", "proof", reject=True)
-        self.invoke("--task", "resume", "--limit", 4, reject=True)
 
     def test_only_real_tasks(self):
         self.tasks.write_text("~~~\n- [ ] T001 fake\n~~~\n\n- [ ] T013b actual\n  - nested\n")
-        packet = json.loads(self.invoke("--task", "next"))
+        self.invoke("--task", "T001", reject=True)
+        packet = json.loads(self.invoke("--task", "T013b"))
         self.assertEqual(packet["task"], "T013b")
         self.assertIn("nested", packet["original"])
 
@@ -94,9 +78,9 @@ class TaskViews(unittest.TestCase):
         raw = b"## Work\n\n- [ ] **T055-A First**\n- [ ] T055-B Second\n"
         self.tasks.write_bytes(raw)
         self.units.write_text('{"T055-A":[["Check environment","Record result"]]}')
-        self.invoke("--review")
+        self.invoke("--review", "--force-slices")
         self.assertIn("— T055-A]", self.tasks.read_text())
-        self.assertEqual(json.loads(self.invoke("--task", "next"))["task"], "T055-A")
+        self.assertEqual(json.loads(self.invoke("--task", "T055-A"))["task"], "T055-A")
         self.assertEqual(json.loads(self.invoke("--task", "T055-B"))["task"], "T055-B")
         self.assertEqual(json.loads(self.invoke("--task", "T055-A.1"))["check"], "Record result")
         self.invoke("--task", "T055", reject=True)
@@ -104,7 +88,7 @@ class TaskViews(unittest.TestCase):
 
     def test_duplicate_rejected(self):
         self.tasks.write_bytes(self.original+b"- [ ] T010 Duplicate\n")
-        self.invoke("--task", "next", reject=True)
+        self.invoke("--task", "T010", reject=True)
 
     def test_gherkin(self):
         self.tasks.write_text("- [ ] T014 [US7] Library E2E\n")
@@ -128,9 +112,9 @@ class TaskViews(unittest.TestCase):
         Path(".specify/spec-slices.json").write_text('{"harness":"pi"}')
         with patch.dict(os.environ, SPEC_SLICES_PI=json.dumps(dict(model="fixture", url="http://127.0.0.1:8080/v1",
                                                                   window=7000, output=1000, used=50))):
-            menu = json.loads(self.invoke("--review", "--keep-originals"))
+            menu = json.loads(self.invoke("--review", "--force-slices", "--keep-originals"))
             self.assertEqual((menu["window"], menu["available"]), (7000,3902))
-            self.invoke("--review", "--model", "wrong", reject=True)
+            self.invoke("--review", "--force-slices", "--model", "wrong", reject=True)
 
     def test_no_off_host(self):
         for url in ("http://8.8.8.8/v1", "https://remote.example", "http://a:b@localhost:80",
@@ -157,6 +141,6 @@ class TaskViews(unittest.TestCase):
             with patch.dict(os.environ, SPEC_SLICES_PI=json.dumps(dict(model=model,
                             url="http://127.0.0.1:8080/v1", window=65536,output=2048))):
                 with patch.object(slices, "endpoint", return_value=(model, 16384, len)) as endpoint:
-                    menu = json.loads(self.invoke("--review", "--keep-originals"))
+                    menu = json.loads(self.invoke("--review", "--force-slices", "--keep-originals"))
                     self.assertEqual(menu["window"], 16384)
                     self.assertEqual(endpoint.call_args.args[1], model)

@@ -23,9 +23,8 @@ class VerificationCLI(unittest.TestCase):
         self.addCleanup(env.stop)
         self.tasks.with_name("task-units.json").write_text('{"T010":[["Build","Run tests"]]}')
         self.config = self.tasks.with_name("unit-checks.json")
-        Path("proof").write_text("Candidate evidence")
         Path("source").write_text("Input")
-        self.advance = ("--task", "resume", "--after", "T010.1", "--evidence", "proof")
+        self.verify = ("--verify-unit", "T010.1")
 
     def cli(self, *args, code=0):
         out, err = StringIO(), StringIO()
@@ -56,53 +55,49 @@ class VerificationCLI(unittest.TestCase):
         self.assertEqual(approved["path"], str(self.config))
         return info["sha256"]
 
-    def test_approved_manual_check_and_automatic_resume(self):
+    def test_approved_manual_check_writes_report_without_changing_tasks(self):
         original = self.tasks.read_bytes()
         self.plan("import sys; assert sys.argv[1] == 'literal; dollar$'; "
                   "print('Tests run: 2, Failures: 0, Errors: 0, Skipped: 0')")
-        self.assertIn("approve", self.cli("--verify-unit", "T010.1", code=1)[0])
-        self.assertIn("approve", self.cli(*self.advance, code=1)[0])
+        self.assertIn("approve", self.cli(*self.verify, code=1)[0])
         self.approve()
         with patch.object(slices, "endpoint", side_effect=AssertionError):
-            result, _ = self.cli("--verify-unit", "T010.1")
+            result, _ = self.cli(*self.verify)
         self.assertEqual(result["executed"], 2)
         self.assertEqual(result["checks"][0]["exit_code"], 0)
         self.assertIn("Tests run: 2", result["checks"][0]["test_summary"][0])
         self.assertIn("second check", Path(result["checks"][1]["log"]).read_text())
-        parent, stderr = self.cli(*self.advance)
-        self.assertTrue(parent["review_parent"])
-        self.assertIn("Verification passed", stderr)
         self.assertEqual(json.loads(Path(result["report"]).read_text()), result)
         self.assertEqual(self.tasks.read_bytes(), original)
 
-    def test_failure_blocks_resume_and_skips_remaining_actions(self):
+    def test_failure_skips_remaining_checks(self):
         self.plan("print('failure details'); raise SystemExit(7)")
         self.approve()
-        failed, _ = self.cli(*self.advance, code=1)
+        failed, _ = self.cli(*self.verify, code=1)
         self.assertEqual(failed["status"], "failed")
         self.assertNotIn("review_parent", failed)
         self.assertEqual(failed["checks"][0]["exit_code"], 7)
         self.assertIn("failure details", Path(failed["checks"][0]["log"]).read_text())
         self.assertEqual(failed["checks"][1]["status"], "not_run")
-        packet, _ = self.cli("--task", "resume")
+        packet, _ = self.cli("--task", "T010.1")
         self.assertEqual(packet["unit"], "T010.1")
 
-    def test_timeout_and_input_change_block_resume(self):
+    def test_timeout_and_input_change_fail_verification(self):
         self.plan("import time; time.sleep(8)", timeout=1)
         self.approve()
-        self.assertEqual(self.cli(*self.advance, code=1)[0]["status"], "timeout")
+        self.assertEqual(self.cli(*self.verify, code=1)[0]["status"], "timeout")
         self.plan("from pathlib import Path; Path('source').write_text('changed')")
         self.approve()
-        self.assertEqual(self.cli(*self.advance, code=1)[0]["status"], "changed_inputs")
+        self.assertEqual(self.cli(*self.verify, code=1)[0]["status"], "changed_inputs")
 
     def test_plan_change_and_removal_require_local_approval(self):
         self.plan("pass")
         digest = self.approve()
         self.plan("raise SystemExit(99)")
         self.assertIn("SHA256", self.cli("--approve-checks", digest, code=1)[0])
-        self.assertIn("approve", self.cli(*self.advance, code=1)[0])
+        self.assertIn("approve", self.cli(*self.verify, code=1)[0])
         self.config.unlink()
-        self.assertIn("missing", self.cli(*self.advance, code=1)[0])
+        self.assertIn("No unit-checks.json", self.cli(*self.verify, code=1)[0])
 
     def test_rejects_check_working_directory_outside_project(self):
         self.config.write_text('{"T010.1":[{"id":"check","argv":["true"],"cwd":".."}]}')

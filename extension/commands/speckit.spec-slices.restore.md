@@ -11,7 +11,7 @@ before reassembling source bytes. Never concatenate numbered files by hand.
 Stop on failure. Never replace a modified index by hand. Report the
 number of restored documents. Resume the calling workflow if any. Keep the
 documents intact while native tools need them. After an implementation
-workflow finishes, use speckit.spec-slices.sync to publish fresh indexes.
+workflow finishes, use speckit.spec-slices.sync to assess document fit.
 For the `before_analyze` hook, keep the restored documents intact through
 analysis. Its `after_analyze` hook uses `--review --keep-originals`; do not
 publish indexes after analysis.
@@ -23,8 +23,3 @@ readiness check to the active unit and its linked dependencies. Before
 analysis, assess only the artifacts in the selected review scope. Keep valid
 strategies, tools and operation order to the agent. Do not introduce manual
 configuration or duplicate requirement records.
-
-Before implementation, if the feature has tasks, run
-`python3 -B .specify/extensions/spec-slices/scripts/slices.py --check-order`.
-On a conflict stop and ask the user which order or classification is intended.
-Restoration itself remains available for repairing a conflicting queue.

@@ -9,7 +9,7 @@ mkdir "$build/extension"
 unzip -q "$archive" -d "$build/extension"
 cp package.json LICENSE CHANGELOG.md CITATION.cff "$build/"
 # Package galleries render the README outside the repository.
-base="https://github.com/claytonfraga/spec-slices/blob/release/0.6"
+base="https://github.com/claytonfraga/spec-slices/blob/v$version"
 sed -e "s|(docs/pi-workflow.md|($base/docs/pi-workflow.md|g" \
     -e "s|(\.github/workflows/release.yml)|($base/.github/workflows/release.yml)|g" \
     README.md > "$build/README.md"

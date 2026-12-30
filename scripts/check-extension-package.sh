@@ -17,12 +17,11 @@ grep -q '"acceptance_automation"' "$extension/spec-slices.schema.json"
 
 test -s "$extension/scripts/profiles.py"
 test -s "$extension/scripts/tlc.py"
-test -s "$extension/scripts/task_order.py"
-test -s "$extension/scripts/schedule.py"
-test -s "$extension/scripts/leases.py"
-test -s "$extension/story-schedule.schema.json"
 test -s "$extension/context.schema.json"
-test -s "$extension/task-order.schema.json"
-test -s "$extension/scripts/recovery.py"
-
-test -s "$extension/scripts/gate.py"
+for name in facts fit fingerprints gate; do
+  test -s "$extension/scripts/$name.py"
+done
+for name in leases schedule task_order resources migration recovery; do
+  test ! -e "$extension/scripts/$name.py"
+done
+python3 -B -S "$extension/scripts/slices.py" --help | grep -q -- '--assess'

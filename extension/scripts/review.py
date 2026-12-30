@@ -109,6 +109,8 @@ def run(args, server, count, validate, api, progress):
     if args.review:
         response = dict(review_id=rid, model=model, window=window, available=available,
                         limit=limit, files=ranges, pages=len(pages))
+        if hasattr(args, "assessment"):
+            response.update(status="slice", assessment=args.assessment)
         if args.focus is not None:
             response["highlights"] = matches(args.focus, pages, originals)
     elif args.map is not None:
@@ -139,8 +141,6 @@ def run(args, server, count, validate, api, progress):
         raise ValueError("Inputs changed, retry")
     if args.review:
         if not args.keep_originals and not (folder and api.profiles.reader(folder)):
-            if folder and (folder / "tasks.md").is_file():
-                api.task_order.check(folder / "tasks.md")
             api.layout.publish(files, originals, progress)
         with tempfile.NamedTemporaryFile(dir=ROOT, delete=False) as temp:
             temp.write(data)

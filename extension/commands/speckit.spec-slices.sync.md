@@ -7,13 +7,19 @@ documents intact:
 
     python3 .specify/extensions/spec-slices/scripts/slices.py --review --keep-originals
 
-For other lifecycle stages, publish the refreshed slices:
+For other lifecycle stages, assess the documents and slice only when needed:
 
     python3 .specify/extensions/spec-slices/scripts/slices.py --review
 
 Printing a command or an EXECUTE_COMMAND marker does not run the hook.
 If the calling workflow already executed this exact request for the current
 sources, reuse its successful result. Stop and report any failure.
+
+If status is `fits`, relay the message that development can proceed without
+slicing. Use the original documents or their existing links. Apply the
+requirements policy below in either case. Fit alone cannot certify readiness.
+For `unknown`, `empty` or insufficient room for a page, report the reason
+and leave the sources intact. Only navigate pages when a review ID exists.
 
 The JSON menu shows the review ID, file ranges and page numbers. For a
 refresh after an edit, report the inventory without loading the pages.
@@ -22,7 +28,7 @@ When the workflow requires reading sources, choose the pages yourself.
 Use the request, applicable rules and evidence from previous reads to judge
 relevance. Do not load every page by default.
 
-1. To refine the menu, run --review with optional --feature NAME for the
+1. To refine the menu, run --review --force-slices with optional --feature NAME for the
    active feature, --limit N for the per-page token allowance or --focus ID
    to highlight a query. Highlighting never filters the complete menu.
    Set --limit when creating a review. Supply fresh --used N on each read if known. For a full audit, cover all relevant
@@ -62,7 +68,7 @@ Preserve the generated index, navigation links and their blank separator.
 Before a native parser or generator needs full files, use
 speckit.spec-slices.restore. Review again after that operation. Resume that workflow after the hook.
 
-For a single task use speckit.spec-slices.task with the ID or next.
+For a single task use speckit.spec-slices.task with an exact ID.
 Inspect all source paths returned by --task and edit only the selected task.
 
 ## Requirements policy during Spec Kit lifecycle hooks
@@ -93,18 +99,3 @@ independent work. Do not create a second requirement matrix or reload the full
 specification when its relevant pages are already available. The refresh
 command itself remains a lossless index operation and must not rewrite
 generated indexes.
-
-A closure conflict stops indexing. Show the reported queue and prerequisite
-sources and ask the user which order or release classification is intended.
-Never bypass a gate, reorder tasks or mark a checkbox to unblock publication.
-After a correction, rerun the same review.
-
-When generating or reviewing a queue, separate technical start dependencies,
-checks required for each increment and gates for combined acceptance or
-release. Apply mandatory checks, including security, at the earliest required
-phase. Never infer an edge solely from document order, story membership or a
-future combined check. Preserve explicit constraints. In assisted pull,
-declare each start rule in task-order.json under requires. Use [] only for
-confirmed independence. Run --preview-migration to review origins, omissions
-and questionable gates before changing a policy. Leave uncertain edges for
-traceable review.

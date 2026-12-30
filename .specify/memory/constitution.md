@@ -10,6 +10,9 @@
 
 Amendments must explain the affected guarantee and its replacement test.
 
-Amendment 1.1.0 (2026-12-28): Adds default traceable, evidence-based requirement readiness and completion, automated acceptance by default, and agent autonomy with scoped blockers. Regressions: requirement-policy configuration tests, unit work-order tests and the full Pi extension suite.
+Amendment 1.1.0 (2026-12-28): Adds default traceable, evidence-based requirement
+readiness and completion, automated acceptance by default, and agent autonomy
+with scoped blockers. Regressions: test_requirement_policy_defaults_and_project_overrides,
+the unit work-order checks, and the full Pi extension suite.
 
 Version: 1.1.0 | Ratified: 2026-12-20 | Last Amended: 2026-12-28

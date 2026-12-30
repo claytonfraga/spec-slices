@@ -44,11 +44,10 @@ class TypedGateCLI(unittest.TestCase):
         self.assertEqual(self.cli("--verify-unit", "T010.1")[0]["status"], "passed")
         self.assertNotIn("schema", self.cli("--verify-unit", "T010.1")[0])
 
-    def test_no_bypass_by_manual_verify_or_resume(self):
+    def test_manual_and_strict_checks_require_named_cases(self):
         self.configure(self.command.replace('name="complete"', 'name="preview"'))
         self.approve()
-        for args, code in ((self.strict, 3), (("--verify-unit", "T010.1"), 1),
-                           (self.advance, 1)):
+        for args, code in ((self.strict, 3), (self.verify, 1)):
             result, _ = self.cli(*args, code=code)
             self.assertEqual(result["status"], "incomplete")
             self.assertEqual(result["schema"], gate.SCHEMA)
@@ -171,16 +170,13 @@ class TypedGateCLI(unittest.TestCase):
         result, _ = self.cli(*self.strict, code=4)
         self.assertEqual(result["status"], "changed_inputs")
 
-    def test_gate_reuses_resume_receipt_with_bound_handoff(self):
+    def test_revalidating_receipt_does_not_rerun_the_command(self):
         self.configure(self.command + "; Path('invocations').open('a').write('1')")
         self.approve()
-        _, stderr = self.cli(*self.advance)
-        report = Path(stderr.split("Verification passed | ")[-1].splitlines()[0])
-        receipt = json.loads(report.read_text())
-        self.assertEqual(receipt["handoff_evidence"], "proof")
+        receipt, _ = self.cli(*self.strict)
         accepted, _ = self.cli(*self.strict, "--receipt", receipt["receipt_id"])
         self.assertTrue(accepted["reused"])
         self.assertEqual(Path("invocations").read_text(), "1")
-        Path("proof").write_text("Changed original handoff evidence")
+        Path("source").write_text("Changed verified input")
         stale, _ = self.cli(*self.strict, "--receipt", receipt["receipt_id"], code=4)
         self.assertEqual(stale["reason"], "changed_binding")

@@ -1,7 +1,7 @@
 {
   "name": "@claytonfraga/spec-slices",
-  "version": "0.6.16",
-  "description": "Evidence-based requirements gates, Spec Kit and TLC task slices and local verification in Pi.",
+  "version": "0.9.0",
+  "description": "Check whether a specification fits the context of a local or hosted LLM. Read lossless Markdown slices for Spec Kit and TLC when needed.",
   "license": "MIT",
   "repository": {
     "type": "git",
