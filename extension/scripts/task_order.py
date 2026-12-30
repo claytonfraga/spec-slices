@@ -193,3 +193,19 @@ def check(path, raw=None, records=None):
     ready = [t for t, deps in graph.items() if not deps]
     return dict(next=ready[0] if ready else None, eligible=[t for t in ready if rank[t] == rank[ready[0]]],
                 policies=[str(p) for p in sources], open=len(graph))
+
+
+def queue_state(path):
+    """Inspect the effective queue without running checks or allocating model context."""
+    raw = layout.read(path)
+    records = list(units.items(raw, MarkdownIt("commonmark").enable("table"), path))
+    order = check(path, raw, records)
+    if not records:
+        raise ValueError("No recognized tasks in " + str(path))
+    if order is None:
+        _, _, states = inventory(path, raw, records)
+        opened = [key for key, status in states.items() if status == " "]
+        order = dict(open=len(opened), next=next(iter(opened), None), eligible=opened[:1])
+    status = "ready" if order["eligible"] else "blocked" if order["open"] else "complete"
+    return dict(status=status, scope=str(path), open=order["open"],
+                next=order["next"], eligible=order["eligible"], evidence="not-evaluated")

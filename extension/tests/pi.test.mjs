@@ -389,3 +389,129 @@ test("Pi bounds insufficient recovery and exposes unsupported compaction and ter
   failure.settle()
   assert.equal(failure.ctx.compactRequest, undefined)
 })
+
+function queueHost(t) {
+  const hooks = {}, calls = [], warnings = [], prompts = []
+  let id = "session"
+  const cwd = mkdtempSync(join(tmpdir(), "slice-queue-test-"))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const ctx = { cwd, model, isIdle: () => true, isProjectTrusted: () => true,
+    sessionManager: { getSessionId: () => id }, ui: { notify: text => warnings.push(text) } }
+  const host = {
+    state: { status: "ready", scope: "specs/001/tasks.md", next: "T026", open: 2 },
+    replace: () => { id = "other" }, calls, warnings, prompts, ctx, hooks,
+    start: (prompt = "Spec Slices: continue até concluir a fila.") =>
+      hooks.before_agent_start({ messageType: "user", systemPrompt: "Constraints", prompt }, ctx),
+    settle: (overrides = {}) => hooks.agent_before_settle({
+      outcome: "completed", context: { canContinue: true }, entries: [], ...overrides,
+    }, ctx),
+  }
+  install({
+    on(name, handler) { hooks[name] = handler },
+    registerCommand(name, command) { hooks[name] = command.handler },
+    registerTool(tool) { hooks[tool.name] = tool.execute },
+    async sendUserMessage(prompt) { prompts.push(prompt) },
+    async exec(command, args) {
+      if (args.includes("--task")) return host.resumeResult
+      if (host.barrier) await host.barrier
+      calls.push([command, args.at(-1)])
+      return host.error ? { code: 1, stdout: "", stderr: host.error } :
+        { code: 0, stdout: JSON.stringify(host.state), stderr: "" }
+    },
+  })
+  return host
+}
+
+test("continuous Pi queue advances across a normal stop and stops when complete", async t => {
+  const host = queueHost(t)
+  await host.hooks["slice-continue"]("", host.ctx)
+  assert.deepEqual(host.prompts, ["Spec Slices: continue until the queue is complete."])
+  assert.match((await host.start()).systemPrompt, /First eligible task: T026/)
+  host.state = { ...host.state, next: "T027", open: 1 }
+  const next = await host.settle()
+  assert.equal(next.continue, true)
+  assert.match(next.entries.at(-1).content, /Next eligible task: T027/)
+  host.state = { ...host.state, status: "complete", next: null, open: 0 }
+  const complete = await host.settle()
+  assert.equal(complete.continue, false)
+  assert.match(complete.entries.at(-1).content, /queue complete/)
+  assert.equal(await host.settle(), undefined)
+  assert.deepEqual(host.calls, Array.from({ length: 3 }, () => ["python3", "--queue-state"]))
+})
+
+test("continuous Pi queue retries no-progress once and pauses with the next task", async t => {
+  const host = queueHost(t)
+  await host.start()
+  assert.equal((await host.settle()).continue, true)
+  const result = await host.settle()
+  assert.equal(result.continue, false)
+  assert.match(result.entries.at(-1).content, /paused at T026/)
+  assert.equal(await host.settle(), undefined)
+})
+
+test("continuous Pi queue honors cancel, project changes, user prompts and indispensable decisions", async t => {
+  for (const action of ["stop", "abort", "error", "switch", "scope", "prompt", "pause", "blocked", "invalid"]) {
+    const host = queueHost(t)
+    await host.start()
+    if (action === "stop") await host.hooks["slice-stop"]("", host.ctx)
+    if (action === "abort" || action === "error") await host.settle({ outcome: action === "abort" ? "aborted" : "error" })
+    if (action === "switch") host.replace()
+    if (action === "scope") host.state.scope = "specs/002/tasks.md"
+    if (action === "blocked") host.state = { ...host.state, status: "blocked", next: null }
+    if (action === "invalid") host.error = "Dependency cycle"
+    if (action === "prompt") await host.start("Review the tests")
+    if (action === "pause")
+      await host.hooks.spec_slices_pause_queue("call", { reason: "Requires approval" }, undefined, undefined, host.ctx)
+    assert.notEqual((await host.settle())?.continue, true, action)
+    assert.equal(await host.settle(), undefined, action)
+  }
+})
+
+test("a newly verified unit continues the same task but replayed or foreign proof cannot keep it running", async t => {
+  const host = queueHost(t)
+  await host.start()
+  const verify = async (after, next, source = host.state.scope, verified = true) => {
+    host.resumeResult = { code: 0,
+      stdout: JSON.stringify({ task: "T026", sources: [source], after, unit: next, evidence: "proof.md" }),
+      stderr: verified ? "Spec Slices | Verification passed | check.log\n" : "" }
+    await host.hooks.spec_slices_resume("call", { after, evidence: "proof.md" }, undefined, undefined, host.ctx)
+  }
+  assert.equal((await host.settle()).continue, true)
+  await verify("T026.1", "T026.2")
+  const result = await host.settle()
+  assert.equal(result.continue, true)
+  assert.match(result.entries.at(-1).content, /"after":"T026.1".*"next":"T026.2"/)
+  await verify("T026.2", "T026.3", "specs/001/slices/tasks/001.md")
+  assert.equal((await host.settle()).continue, true)
+  await verify("T026.3", "T026.4", "specs/002/tasks.md")
+  await verify("T026.3", "T026.4", host.state.scope, false)
+  assert.equal((await host.settle()).continue, true)
+  await verify("T026.2", "T026.3")
+  assert.equal((await host.settle()).continue, false)
+})
+
+test("stopping during queue inspection prevents a stale continuation", async t => {
+  const host = queueHost(t)
+  await host.start()
+  let release
+  host.barrier = new Promise(resolve => { release = resolve })
+  const settling = host.settle()
+  await host.hooks["slice-stop"]("", host.ctx)
+  release()
+  assert.equal(await settling, undefined)
+  assert.equal(await host.settle(), undefined)
+})
+
+test("no automatic continuation is armed for ordinary requests, pending user input, or a finished queue", async t => {
+  const host = queueHost(t)
+  await host.start("Use Spec Slices to describe T026.")
+  assert.equal(await host.settle(), undefined)
+  assert.equal(host.calls.length, 0)
+  await host.start()
+  assert.equal(await host.settle({ continue: true }), undefined)
+  assert.equal(await host.settle({ context: { pendingMessages: [{ role: "user" }] } }), undefined)
+  assert.equal(host.calls.length, 1)
+  host.state = { ...host.state, status: "complete", next: null, open: 0 }
+  assert.match((await host.start()).systemPrompt, /queue state.*complete/)
+  assert.equal(await host.settle(), undefined)
+})

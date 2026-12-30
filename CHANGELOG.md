@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.12
+
+- Expose a read-only queue-state command for lifecycle adapters and CI.
+- Add Pi queue supervision across normal turn stops, with explicit start,
+  cancellation, dependency preflight and bounded no-progress retries.
+- Verify the T026/T027 transition and the stalled case in Pi 1.12.0 with
+  a deterministic model fixture.
+
 ## 0.6.11
 
 - Preserve complete Markdown elements when they fit. Link oversized elements across review pages and editable files in both directions.

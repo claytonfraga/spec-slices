@@ -11,6 +11,7 @@ import { createInterface } from "node:readline"
 
 const fallback = process.argv.includes("--fallback")
 const typed = process.argv.includes("--typed")
+const continuous = process.argv.includes("--continuous")
 const root = mkdtempSync(join(tmpdir(), "spec-slices-recovery-pi-"))
 const agent = join(root, "agent")
 const feature = join(root, "specs", "001-fixture")
@@ -40,7 +41,7 @@ const server = createServer(async (req, res) => {
       choice = { content: "Fixture history. ".repeat(600) }
     } else if (stages.length === 1) {
       assert.ok(payload.tools.some(entry => entry.function.name === "spec_slices_resume"))
-      assert.ok(messages.includes("use spec_slices_resume"), "the queue prompt prefers structured resume")
+      assert.ok(messages.toLowerCase().includes("use spec_slices_resume"), "the queue prompt prefers structured resume")
       stages.push("pressure")
       promptTokens = 63520
       choice = tool("T045.3", "proof3.txt")
@@ -60,6 +61,21 @@ const server = createServer(async (req, res) => {
       assert.match(messages, /T045\.4/)
       stages.push("resume4")
       choice = tool("T045.4", "proof4.txt")
+    } else if (continuous && stages.at(-1) === "next-unit-visible") {
+      assert.match(messages, /Next eligible task: T045/)
+      const checkpoint = payload.messages.flatMap(item => Array.isArray(item.content) ?
+        item.content.map(c => c.text) : [item.content]).findLast(text =>
+        typeof text === "string" && text.includes("A completed verification produced this checkpoint"))
+      assert.ok(checkpoint, "continuation must carry a verified checkpoint")
+      assert.match(checkpoint, /"after":"T045\.4".*"next":"T045\.5"/)
+      stages.push("close-parent")
+      choice = { tool_calls: [{ index: 0, id: "close_parent", type: "function",
+        function: { name: "edit", arguments: JSON.stringify({ path: "specs/001-fixture/tasks.md",
+          edits: [{ oldText: "- [ ] T045", newText: "- [x] T045" }],
+        }) } }] }
+    } else if (continuous && stages.at(-1) === "close-parent") {
+      stages.push("parent-closed")
+      choice = { content: "The fixture task is complete." }
     } else {
       assert.match(messages, /T045\.5/)
       stages.push("next-unit-visible")
@@ -155,14 +171,16 @@ try {
       if (event.type !== "agent_settled") continue
       if (!submitted) {
         submitted = true
-        send("recovery", "Use Spec Slices to advance the fixture queue.")
+        send("recovery", continuous ? "Spec Slices: continue until the queue is complete." :
+          "Use Spec Slices to advance the fixture queue.")
         continue
       }
       if (stages.includes("next-unit-visible")) break
     }
     if (modelError) throw modelError
     assert.deepEqual(stages, ["warmup", "pressure", ...(fallback ? ["settle-before-manual-compaction"] : []),
-      "resume3", "resume4", "next-unit-visible"])
+      "resume3", "resume4", "next-unit-visible", ...(continuous ? ["close-parent", "parent-closed"] : [])])
+    if (continuous) assert.match(readFileSync(join(feature, "tasks.md"), "utf8"), /\[x\] T045/)
     assert.ok(notices.some(notice => notice.includes("awaiting_context_recovery") && notice.includes("63595")))
     assert.ok(notices.some(notice => notice.includes("context_recovered")))
     assert.equal(readFileSync(join(root, "checks-ran"), "utf8"), "34")

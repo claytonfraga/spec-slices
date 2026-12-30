@@ -194,6 +194,118 @@ export default function (pi: ExtensionAPI) {
       [realpathSync(ctx.cwd), id, ctx.model.provider, ctx.model.id, ctx.model.baseUrl])).digest("hex")
   }
 
+  type QueueState = { status: "ready" | "complete" | "blocked", scope: string, open: number, next: string | null }
+  type QueueCheckpoint = { task: string, after: string, evidence: string, next: string }
+  type QueueRun = {
+    session: string, state: QueueState, retried: boolean,
+    proofs: Set<string>, settledProofCount: number, checkpoint?: QueueCheckpoint,
+  }
+  let queueRun: QueueRun | undefined
+  let queueGeneration = 0
+  const queuePrompt = "Spec Slices: continue until the queue is complete."
+  const queueCommand = /^spec[- ]slices:\s*(?:continue until the queue is complete|continue até concluir a fila)[.!]?$/i
+
+  function stopQueue() {
+    queueRun = undefined
+    queueGeneration++
+  }
+
+  async function queueState(ctx: ExtensionContext): Promise<QueueState> {
+    const result = await pi.exec("python3", [script, "--queue-state"], {
+      cwd: ctx.cwd, signal: ctx.signal, timeout: 15000, maxBuffer: 16384,
+    })
+    if (result.code !== 0 || result.killed || result.truncated)
+      throw Error(result.stderr.trim().slice(0, 1200) || "Queue state unavailable.")
+    const state = JSON.parse(result.stdout)
+    if (typeof state.scope !== "string" || !Number.isSafeInteger(state.open) || state.open < 0 ||
+        !(state.status === "ready" && state.open > 0 && typeof state.next === "string" ||
+          state.status === "complete" && state.open === 0 && state.next === null ||
+          state.status === "blocked" && state.open > 0 && state.next === null))
+      throw Error("Invalid queue state.")
+    return state
+  }
+
+  const queueGuidance = "Continue through eligible Spec Slices work until the queue is complete. " +
+    "Use spec_slices_resume for the current unit and its evidence. Use the project checks and preserve existing evidence. " +
+    "If a decision or permission is indispensable and no eligible work can proceed, call spec_slices_pause_queue with the reason. " +
+    "Do not change publication permissions or mark work complete without the project's required evidence."
+
+  async function startQueue(ctx: ExtensionContext, systemPrompt: string) {
+    const id = session(ctx)
+    if (!id) {
+      ctx.ui.notify("Continuous Spec Slices work requires a trusted project and an active session.", "warning")
+      return
+    }
+    const generation = queueGeneration
+    try {
+      const state = await queueState(ctx)
+      if (generation !== queueGeneration || ctx.signal?.aborted || session(ctx) !== id) return
+      if (state.status === "ready")
+        queueRun = { session: id, state, retried: false, proofs: new Set(), settledProofCount: 0 }
+      return { systemPrompt: systemPrompt + "\n" +
+        (state.status === "ready" ? queueGuidance + " First eligible task: " + state.next :
+          "Report this Spec Slices queue state without changing the project: " + state.status) }
+    } catch (error) {
+      ctx.ui.notify("Spec Slices queue was not started. " + String(error), "warning")
+      return { systemPrompt: systemPrompt + "\nReport that the queue preflight failed and leave the project as is." }
+    }
+  }
+
+  pi.registerCommand("slice-continue", {
+    description: "Supervise the default Spec Slices queue until completion, pause, or a blocker",
+    async handler(args, ctx) {
+      if (args.trim() || !ctx.isIdle() || !session(ctx)) {
+        ctx.ui.notify("Run /slice-continue without arguments in an idle, trusted project.", "warning")
+        return
+      }
+      await pi.sendUserMessage(queuePrompt)
+    },
+  })
+  pi.registerCommand("slice-stop", {
+    description: "Cancel automatic Spec Slices queue continuation",
+    async handler(_args, ctx) {
+      stopQueue()
+      clearRecovery()
+      ctx.ui.notify("Spec Slices automatic continuation stopped.", "info")
+    },
+  })
+  pi.registerTool?.({
+    name: "spec_slices_pause_queue",
+    label: "Pause Spec Slices queue",
+    description: "Pause an authorized continuous queue when no eligible work can proceed without an indispensable decision or permission.",
+    parameters: { type: "object", additionalProperties: false, required: ["reason"],
+      properties: { reason: { type: "string", minLength: 1, maxLength: 600 } } } as unknown as
+      Parameters<ExtensionAPI["registerTool"]>[0]["parameters"],
+    executionMode: "sequential",
+    async execute(_call, input: { reason: string }, _signal, _update, ctx) {
+      if (!queueRun || queueRun.session !== session(ctx)) throw Error("No active continuous Spec Slices queue.")
+      stopQueue()
+      clearRecovery()
+      return { content: [{ type: "text", text: "Spec Slices queue paused. " + input.reason }], details: {} }
+    },
+  })
+
+  function noteVerifiedUnit(run: QueueRun | undefined, result: Awaited<ReturnType<typeof invokeResume>>,
+                            ctx: ExtensionContext) {
+    if (!run || queueRun !== run || ctx.signal?.aborted || session(ctx) !== run.session ||
+        result.code !== 0 || !result.stderr.split("\n").some(line =>
+          line.startsWith("Spec Slices | Verification passed | "))) return
+    try {
+      const packet = JSON.parse(result.stdout)
+      if (!Array.isArray(packet.sources) || !packet.sources.length ||
+          !packet.sources.every((path: string) => path === run.state.scope ||
+            typeof path === "string" && dirname(path) === join(dirname(run.state.scope), "slices", "tasks")) ||
+          !/^[ST][0-9][\w-]*$/.test(packet.task) || typeof packet.after !== "string" ||
+          !packet.after.startsWith(packet.task + ".") || typeof packet.evidence !== "string") return
+      if (run.proofs.has(packet.after)) return
+      const next = packet.review_parent === true ? "check the parent task for closure" :
+        typeof packet.unit === "string" && packet.unit.startsWith(packet.task + ".") ? packet.unit : undefined
+      if (!next) return
+      run.proofs.add(packet.after)
+      run.checkpoint = { task: packet.task, after: packet.after, evidence: packet.evidence, next }
+    } catch { /* Unstructured output is not verified progress. */ }
+  }
+
   function clearRecovery() { pending = undefined }
   function contextNotice(ctx: ExtensionContext, status: string, recovery?: Recovery) {
     return JSON.stringify({
@@ -235,9 +347,13 @@ export default function (pi: ExtensionAPI) {
         used === null || signal?.aborted || ctx.signal?.aborted || session(ctx) !== recovery.session) return
     recovery.retryStarted = true
     try {
+      const run = queueRun
       const result = await invokeResume(recovery.input, ctx, recovery.session, signal, recovery.attempt)
       if (pending !== recovery || session(ctx) !== recovery.session || signal?.aborted || ctx.signal?.aborted) return
-      if (result.code === 0) return contextNotice(ctx, "context_recovered", recovery) + "\n" + result.stdout.trim()
+      if (result.code === 0) {
+        noteVerifiedUnit(run, result, ctx)
+        return contextNotice(ctx, "context_recovered", recovery) + "\n" + result.stdout.trim()
+      }
       stopped.add(recovery.attempt)
       return contextNotice(ctx, "context_recovery_stopped", recovery) + "\n" + result.stderr.trim() +
         "\n" + result.stdout.trim() + "\nContinue independent work when available."
@@ -277,8 +393,12 @@ export default function (pi: ExtensionAPI) {
           return message("A different Spec Slices resume is waiting for context recovery. Continue independent work until recovery completes.")
         return message(await retry(ctx, signal) ?? pending?.notice ?? "Spec Slices resume cancelled.")
       }
+      const run = queueRun
       const result = await invokeResume(input, ctx, id, signal)
-      if (result.code === 0) return message(result.stdout.trim())
+      if (result.code === 0) {
+        if (!signal?.aborted) noteVerifiedUnit(run, result, ctx)
+        return message(result.stdout.trim())
+      }
       const event = pressure(result)
       if (!event) throw Error([result.stderr.trim(), result.stdout.trim()].filter(Boolean).join("\n"))
       if (stopped.has(event.attempt)) return message(contextNotice(ctx, "context_recovery_stopped") +
@@ -294,15 +414,59 @@ export default function (pi: ExtensionAPI) {
   })
 
   pi.on("agent_before_settle", async (event, ctx) => {
-    if (!pending || !event.context.canContinue) return
-    const result = await retry(ctx)
-    if (result) return {
-      entries: [...event.entries, { type: "custom_message", customType: "spec-slices-recovery",
-        content: result, display: true }],
-      continue: Boolean(event.continue) || result.startsWith('{"status":"context_recovered"'),
+    if (pending && event.context.canContinue) {
+      const result = await retry(ctx)
+      if (result) return {
+        entries: [...event.entries, { type: "custom_message", customType: "spec-slices-recovery",
+          content: result, display: true }],
+        continue: Boolean(event.continue) || result.startsWith('{"status":"context_recovered"'),
+      }
+    }
+    const run = queueRun
+    if (!run || pending) return
+    if (event.outcome !== "completed" || ctx.signal?.aborted || session(ctx) !== run.session) {
+      stopQueue()
+      return
+    }
+    if (event.continue || event.context.pendingMessages?.length) return
+    try {
+      const state = await queueState(ctx)
+      if (queueRun !== run || ctx.signal?.aborted || session(ctx) !== run.session) return
+      // An assistant stop leaves the original boundary without runnable context.
+      // The appended custom message supplies that context for Pi to continue.
+      const notice = (message: string, proceed = false) => ({
+        entries: [...event.entries, { type: "custom_message" as const,
+          customType: "spec-slices-queue", content: message, display: true }],
+        continue: proceed,
+      })
+      if (state.scope !== run.state.scope || state.status !== "ready") {
+        stopQueue()
+        return notice(state.scope !== run.state.scope ? "Spec Slices queue paused because the feature changed." :
+          "Spec Slices queue " + state.status + ".")
+      }
+      const checkpoint = run.checkpoint?.task === state.next ? run.checkpoint : undefined
+      const progressed = state.open < run.state.open || Boolean(checkpoint && run.proofs.size > run.settledProofCount)
+      if (!progressed && run.retried) {
+        stopQueue()
+        return notice("Spec Slices queue paused at " + state.next +
+          " after a continuation without a task closure or a newly verified unit. Inspect the recorded evidence before resuming.")
+      }
+      run.state = state
+      run.retried = !progressed
+      run.settledProofCount = run.proofs.size
+      const proof = checkpoint ? " A completed verification produced this checkpoint: " +
+        JSON.stringify(checkpoint) + ". Continue from it if it still matches the current files and evidence." : ""
+      return notice("Spec Slices queue has " + state.open + " open tasks. Next eligible task: " +
+        state.next + "." + proof + " " + queueGuidance + " Start from current queue and evidence.", true)
+    } catch (error) {
+      if (queueRun === run) {
+        stopQueue()
+        ctx.ui.notify("Spec Slices queue paused. " + String(error), "warning")
+      }
     }
   })
   pi.on("agent_settled", (event, ctx) => {
+    if (event.aborted) stopQueue()
     const recovery = pending
     if (!recovery) return
     if (event.aborted || ctx.signal?.aborted || session(ctx) !== recovery.session) {
@@ -435,7 +599,10 @@ export default function (pi: ExtensionAPI) {
     },
   })
   pi.on("before_agent_start", (event, ctx) => {
-    if (event.messageType !== "user" || !/\bspec[- ]slices\b/i.test(event.prompt)) return
+    if (event.messageType !== "user") return
+    stopQueue()
+    if (queueCommand.test(event.prompt.trim())) return startQueue(ctx, event.systemPrompt)
+    if (!/\bspec[- ]slices\b/i.test(event.prompt)) return
     if (ctx?.isProjectTrusted?.() &&
         /^spec[- ]slices:\s*(implemente a fila|implement the queue)[.!]?$/i.test(event.prompt.trim())) {
       return run(ctx).then(report => ({ systemPrompt: event.systemPrompt + "\n" + report }))
@@ -487,15 +654,15 @@ export default function (pi: ExtensionAPI) {
       }
     }
   })
-  pi.on("session_start", (_, ctx) => { clearRecovery(); stopped.clear(); update(ctx) })
+  pi.on("session_start", (_, ctx) => { stopQueue(); clearRecovery(); stopped.clear(); update(ctx) })
   pi.on("session_compact", (event, ctx) => {
     compaction++
     reason = event.reason ?? "unknown"
     update(ctx)
   })
-  pi.on("session_tree", clearRecovery)
-  pi.on("model_select", (event, ctx) => { clearRecovery(); update(ctx, event.model) })
+  pi.on("session_tree", () => { stopQueue(); clearRecovery() })
+  pi.on("model_select", (event, ctx) => { stopQueue(); clearRecovery(); update(ctx, event.model) })
   pi.on("tool_call", (event, ctx) => { if (event.toolName === "bash") update(ctx) })
   pi.on("user_bash", (_, ctx) => update(ctx))
-  pi.on("session_shutdown", () => { clearRecovery(); delete process.env.SPEC_SLICES_PI })
+  pi.on("session_shutdown", () => { stopQueue(); clearRecovery(); delete process.env.SPEC_SLICES_PI })
 }
