@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1
+
+- Separate Pi package commands from Spec Kit project commands in the quick start.
+  Ship the full reference in both archives and verify the release links and
+  documented commands against the packaged adapter. The runtime is unchanged.
+
 ## 0.9.0
 
 - Assess the active Markdown against the measured context before slicing.
