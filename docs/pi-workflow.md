@@ -1,4 +1,4 @@
-# Develop a project with Pi and Spec Slices 0.6.12
+# Develop a project with Pi and Spec Slices 0.6.13
 
 Run `/slice-budget explain` before starting work. Existing projects with `limit` keep fixed mode. To use the percentage defaults, set `"budget":{"mode":"percent"}` in `.specify/spec-slices.json`. See [context budget](https://github.com/claytonfraga/spec-slices/blob/release/0.6/README.md#context-budget).
 
@@ -7,7 +7,7 @@ action and its check within that task. For example, returning a library book
 and issuing a receipt can be two units of one task. The original task still
 owns the acceptance criteria. Pi can implement the changes, run checks and
 update the queue. Spec Slices supplies the current work order and runs checks
-that the project has configured. Version 0.6.12 also applies the bundled
+that the project has configured. Version 0.6.13 also applies the bundled
 requirements policy in Spec Slices prompts, queue commands and their scheduled
 workers, linking observable criteria to sources and revision-relevant
 evidence. It does not alter unrelated Pi conversations. Its installed copy
@@ -20,11 +20,12 @@ worktree.
 
 ## Start from the project root
 
-Use Python 3.10+ as `python3` and select a model in Pi. The adapter
-supplies the active model and context to shell commands. For a local
-llama-server, check `/v1/models`, `/props` and `/tokenize`. Hosted models
-can use portable counting. The default `utf8-bytes-estimate` counts UTF-8
-bytes as an estimate of token usage. Check that your feature has a `specs/<feature>/tasks.md`
+Use Python 3.10+ as `python3` and select your model in Pi. For local
+llama.cpp models, the adapter checks the configured endpoint and uses
+`/v1/models`, `/props` and `/tokenize`. For hosted sessions, it uses Pi's
+context metadata and local counting. Without a matching tokenizer file,
+the budget report labels the UTF-8 byte estimate. The offline verification commands also work while the model
+server is stopped. Check that your feature has a `specs/<feature>/tasks.md`
 with top-level items such as `- [ ] T010 Return a book.`
 
 ```sh
@@ -33,7 +34,7 @@ pi --list-models
 npm dist-tag ls @claytonfraga/spec-slices
 ```
 
-For a new Pi installation, run `pi install npm:@claytonfraga/spec-slices@0.6.12`.
+For a new Pi installation, run `pi install npm:@claytonfraga/spec-slices@0.6.13`.
 If another adapter is active, keep one copy and restart Pi. With the default
 user-level npm installation, the terminal commands below use this path:
 
@@ -43,27 +44,22 @@ python3 "$SLICES" --help
 ```
 
 If you also use Spec Kit prompts and hooks, follow the
-[Spec Kit installation steps](../README.md#install-with-spec-kit) and check
+[Spec Kit installation steps](https://github.com/claytonfraga/spec-slices/blob/v0.6.13/README.md#install-with-spec-kit) and check
 `specify extension info spec-slices`. Those prompts can call a separate copy.
 Set `SLICES=.specify/extensions/spec-slices/scripts/slices.py` to test the
 project copy. Check for `--verify-unit` in each copy's help. The Pi npm
 package alone does not install the project's `/speckit.*` prompts.
 
-Run the commands below in Pi's shell to use its current model. In a
-nested Codex session, the CLI reads Codex's own model and usage instead.
-Outside either session, use a [host context snapshot](../README.md#check-the-active-context-in-0611)
-or merge `{"harness":"pi"}` into `.specify/spec-slices.json` to read
-the configured Pi defaults. The stable CLI does not probe local ports.
-Inspect the budget and preview the queue before requesting edits.
+When running outside Pi, the CLI normally tries loopback ports 8080 and
+18080. If your local server is configured through Pi, merge
+`{"harness":"pi"}` into `.specify/spec-slices.json`, preserving existing
+settings. This reads the default provider and model from Pi settings.
+An explicit `SPEC_SLICES_URL` takes precedence. With the server running,
+preview the queue before requesting edits:
 
 ```sh
-python3 "$SLICES" --budget --explain
 python3 "$SLICES" --task resume
 ```
-
-When reviewing a long story, follow the generated [continuation links](../README.md#read-a-story-across-pages)
-in the Markdown files. Keep those links intact when editing. Run `--restore`
-with the current version before switching to an older CLI.
 
 Check the returned task, source, action and expected result. For ambiguous
 features, append `--feature 001-library` to each CLI call, substituting the
@@ -72,7 +68,24 @@ Start `pi` in this folder. To select a model explicitly use the names
 from `pi --list-models`, for example
 `pi --provider llama-local-8080 --model Qwen4-35B-A3B` if listed.
 
+## Read across pages
+
+Check the active model in `/slice-budget explain`. If a passage starts
+or ends on another page, follow `prev:N` and `next:N` in the source label
+with `python3 "$SLICES" --page N --review-id "$ID"`. Substitute the linked
+number and retain the current review ID. In editable Markdown, follow
+**Prev** and **Next** at the top. Keep the generated line and separator
+unchanged. Review all relevant fragments in source order with the active
+model. Include governing rules and exceptions before deciding whether a
+criterion is satisfied. If a fragment is missing, report which one.
+
 ## One prompt for the whole queue
+
+The adapter uses the [automatic execution order](https://github.com/claytonfraga/spec-slices/blob/v0.6.13/README.md#automatic-execution-order).
+A single queue run checks readiness on every turn and resumes one admitted
+task at a time. A flexible group or a declared pull policy permits moving
+past an external wait. No separate order check or scheduling prompt is needed.
+Use `/slice-run` for one capacity-checked batch in a trusted workspace.
 
 Run `/slice-continue` while Pi is idle in a trusted project. To authorize
 the same run with an ordinary message, submit the following sentence by
@@ -108,7 +121,7 @@ Spec Slices: continue até concluir a fila.
 
 ## Configure checks before relying on automatic verification
 
-Continue the [library example](../README.md#before-and-after-one-task).
+Continue the [library example](https://github.com/claytonfraga/spec-slices/blob/v0.6.13/README.md#before-and-after-one-task).
 The file `task-units.json` describes what to prove. The separate
 `unit-checks.json` declares which commands can prove it. Place both beside
 `tasks.md`. This example assumes two existing Python tests. Replace the
@@ -177,8 +190,8 @@ python3 "$SLICES" --task resume --after T010.2 --evidence reports/receipt-1.json
 
 Expect `review_parent: true`. Review both units, the original task and its
 regression and acceptance requirements. Follow the project's process to
-mark the source checkbox complete. For indexed documents use the path in
-`sources` and refresh with `--review` after editing. Then call `--task resume`
+mark the source checkbox complete. For indexed documents check all paths in
+`sources`, update the checkbox where it appears and refresh with `--review` after editing. Then call `--task resume`
 again. The library example now returns T011.
 
 **Scope of the automatic check.** Only the ID named by `--after` runs.
@@ -188,7 +201,7 @@ entry for an ID leaves that unit without automatic check coverage. A task
 without numbered units can use `--verify-unit T011` with a matching entry.
 Use its original task acceptance process to close it.
 
-A project that opts into [typed evidence gates](https://github.com/claytonfraga/spec-slices/blob/v0.6.12/README.md#evaluate-a-typed-evidence-gate-offline)
+A project that opts into [typed evidence gates](https://github.com/claytonfraga/spec-slices/blob/v0.6.13/README.md#evaluate-a-typed-evidence-gate-offline)
 gets the same check decision from structured resume, manual unit verification
 and the offline CI gate. Use the receipt ID to revalidate the recorded check
 before closure. Review each applicable criterion and any untyped units for
@@ -201,14 +214,14 @@ The tool uses the pending attempt to distinguish a current failure from a
 previous one. The first new model response after compaction supplies a fresh
 usage measurement. On a failed recovery, the adapter reports the reason
 and keeps the pending work available. See the
-[host recovery contract](https://github.com/claytonfraga/spec-slices/blob/v0.6.12/README.md#recover-a-context-constrained-resume).
+[host recovery contract](https://github.com/claytonfraga/spec-slices/blob/v0.6.13/README.md#recover-a-context-constrained-resume).
 
-A plain resume starts at the first unit of the first open task. Keep a
+A plain resume starts at the first unit of the selected task. Keep a
 record of the last verified unit, revision, evidence file and remaining
 work. After a restart or compaction, use this message:
 
 ```text
-Read the first open task with Spec Slices. Compare existing evidence with
+Read the selected task with Spec Slices. Compare existing evidence with
 the current sources and unit definitions. Recheck any stale or missing
 evidence. Resume after the last contiguous verified unit, then continue
 the implementation and verification cycle through the remaining queue.
@@ -218,7 +231,7 @@ If the model declines the broad request before using tools, start with a
 diagnostic prompt to identify the specific obstacle:
 
 ```text
-Use Spec Slices to inspect the first open task now. Report the unit ID,
+Use Spec Slices to inspect the selected task now. Report the unit ID,
 its acceptance check and the first concrete operation you can perform.
 If you cannot run that operation, quote the exact error or restriction.
 ```
@@ -226,7 +239,7 @@ If you cannot run that operation, quote the exact error or restriction.
 | Symptom | How to proceed |
 |---|---|
 | Pi cannot find a command | Check `pi list`, restart Pi and check both installation paths. Use the stable adapter. |
-| The tokenizer is unavailable | Check the selected local model and server URL. Inspect the [active context](../README.md#check-the-active-context-in-0611) with `--budget --explain`. |
+| The tokenizer is unavailable | Check the selected local model and server URL. Use [server configuration](https://github.com/claytonfraga/spec-slices/blob/v0.6.13/README.md#install-with-spec-kit) to select the endpoint. |
 | No plan or no configured checks | Check the feature, its mappings and the exact ID. Inspect and approve the reviewed plan before retrying. |
 | `failed`, `launch_error`, `timeout` or `not_run` | Inspect the first failing log and exit code. Correct the check or implementation. Later commands may have been skipped. |
 | `changed_inputs` | Inspect the revision, task, evidence, plan and declared files. Recheck a stable candidate. |
@@ -235,8 +248,8 @@ If you cannot run that operation, quote the exact error or restriction.
 
 ## Queue conflicts
 
-Version 0.6.12 checks declared closure dependencies before resuming. If a conflict appears, show the user both sources and ask which order or release classification is intended. See the [offline check](https://github.com/claytonfraga/spec-slices/blob/v0.6.12/README.md#check-the-closure-order-offline).
+Version 0.6.13 checks declared closure dependencies before resuming. If a conflict appears, show the user both sources and ask which order or release classification is intended. See the [offline check](https://github.com/claytonfraga/spec-slices/blob/v0.6.13/README.md#check-the-closure-order-offline).
 
 ## TLC projects
 
-Select `--feature .specs/features/NAME` for a TLC queue. Inspect `--task resume` and honor native approvals before executing work. [TLC slicing and limits](https://github.com/claytonfraga/spec-slices/blob/v0.6.12/README.md#slice-tlc-specifications).
+Select `--feature .specs/features/NAME` for a TLC queue. Inspect `--task resume` and honor native approvals before executing work. [TLC slicing and limits](https://github.com/claytonfraga/spec-slices/blob/v0.6.13/README.md#slice-tlc-specifications).

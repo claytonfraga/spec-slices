@@ -7,8 +7,8 @@ not require a particular model host. Lifecycle hooks are used when an
 integration provides them. Otherwise, the active command and CLI carry the
 workflow. Pi is one optional adapter, documented separately below.
 
-For the stable line use the [0.6.12 guide](https://github.com/claytonfraga/spec-slices/blob/v0.6.12/README.md)
-and [Spec Kit archive](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.12/spec-slices-0.6.12.zip).
+For the stable line use the [0.6.13 guide](https://github.com/claytonfraga/spec-slices/blob/v0.6.13/README.md)
+and [Spec Kit archive](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.13/spec-slices-0.6.13.zip).
 The source on main follows a separate line. Its focused sessions and
 checkpoints are outside the stable package.
 
@@ -21,7 +21,7 @@ checkpoints are outside the stable package.
 
 | Choose a release | What you get |
 |---|---|
-| [0.6.12 · stable](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.12) | Adds supervised Pi queue continuation after normal turn stops and exposes offline queue state to any host. |
+| [0.6.13 · stable](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.13) | Selects ready work automatically on resume, handles declared waits and supports local worker reservations. |
 | [0.8.0 · separate development line](https://github.com/claytonfraga/spec-slices/releases/tag/v0.8.0) | Adds the default requirements policy to Spec Kit, the harness-neutral CLI and the optional Pi adapter, including source-linked criteria, objective readiness and evidence-based completion. |
 
 For new installations use the [stable release](https://github.com/claytonfraga/spec-slices/releases/latest).
@@ -42,11 +42,87 @@ workflow, install the npm package and use its optional adapter as described
 below. Other harnesses can call the CLI directly or connect its commands to
 their native lifecycle.
 
-For stable 0.6.12, a host can pass a `SPEC_SLICES_CONTEXT` JSON object
+For stable 0.6.13, a host can pass a `SPEC_SLICES_CONTEXT` JSON object
 with `model` and `window`. Optional fields include `used`, `output`, `reserve`,
-`harness`, `effort` and `tokenizer_url`. See [active context](#check-the-active-context-in-0611)
+`harness`, `effort`, `isolated_workers` and `tokenizer_url`. See [active context](#check-the-active-context-in-0613)
 for session detection and counting options. The separate 0.8.0 adapter
 uses `url` for its local server.
+
+## How Spec Slices pulls work
+
+Version 0.6.13 includes pull scheduling. Use the scripts and adapter from
+the same release.
+
+**One entry point is enough.** From the project root, request the current unit
+with the command below. A host that supervises the queue can issue the same
+request whenever it needs work. In Pi, use `/slice-continue` once for a
+continuous run. You can skip the diagnostic commands entirely.
+
+```sh
+SLICES=.specify/extensions/spec-slices/scripts/slices.py
+python3 -B "$SLICES" --task resume
+```
+
+### Automatic execution order
+
+1. **Resolve the feature.** Read the native tasks or reconstruct them from
+   editable parts. Validate identifiers and the declared dependency graph,
+   including gates, release conditions and native TLC dependencies.
+2. **Find ready work.** Exclude closed and cancelled items, unfinished
+   prerequisites, declared waits and incomplete predecessor stories. Preserve
+   the project's permitted order. A wait leaves the task open.
+3. **Select within the permitted set.** Consider one task per story, taking
+   its earliest eligible item. In a flexible group or pull mode, prefer
+   mapped scopes, then stories with a completed item, then Markdown order.
+   Unknown scopes and declared acceptance, release and final tasks run alone.
+4. **Limit work in progress.** Account for active local reservations. A
+   resume needs one worker. A batch also requires confirmed worker capacity,
+   compatible context budgets and disjoint paths. Within a permitted set of
+   peers, skip a conflicting candidate and try the next independent story.
+5. **Return the work.** The single-worker path returns the task, its source
+   and the current action and check when defined. A dispatcher receives a
+   bounded plan. An identified pull can reserve one task atomically.
+6. **Verify and reassess.** The host performs the work and supplies the
+   verified unit and evidence on resume. Spec Slices runs applicable approved
+   checks. The project closes the parent only after its criteria pass. Every
+   subsequent request reads the queue again. A reservation, a stopped turn
+   and a plan provide no acceptance evidence.
+
+`--check-order` inspects declared closure constraints. Its first candidate
+can differ from the admitted task. `--queue-state` reports the current
+single-worker decision offline. `--schedule` and `--pull` without a worker ID
+preview a batch. Each command performs its own preflight. A host should use
+the returned assignment for dispatch and treat `blocked` (open work but
+no current assignment) separately from `complete` (no open tasks).
+An explicit `--task T010` inspects a record without authorizing execution.
+
+### When an independent story can move ahead
+
+Existing projects retain strict closure order by default. A contiguous
+`flexible` group permits choice within that group. When the project's
+dependency declarations cover the backlog, the following alternative
+`task-order.json` treats document position as priority across the feature.
+Choose either `mode: "pull"` or `flexible` groups.
+
+```json
+{
+  "version": 1,
+  "mode": "pull",
+  "requires": {"T004": ["T003"]},
+  "blocked": {"T001": "Storage contract under external review"},
+  "gates": {"T005": {"story": "US2", "after": ["T004"]}},
+  "final": "T006"
+}
+```
+
+Suppose T001 heads the list, T002 and T003 are checked, and T004 implements
+a browser preference in US2. A resume returns T004 immediately. T005 waits
+for T004 and any other open work in US2. In pull mode T006 waits for all
+ordinary tasks, gates and releases, including T001. Remove the T001 wait
+when the review ends. A task depending on T001 stays ineligible throughout
+the wait. Declare real dependencies explicitly. The planner cannot determine
+from prose whether two features share a business rule or query an external
+issue tracker. It never rewrites priorities, checks boxes or edits policies.
 
 ## Quick start with Pi adapter
 
@@ -54,7 +130,7 @@ From a project with a task list and a configured model, install the stable
 release once and start Pi.
 
 ```sh
-pi install npm:@claytonfraga/spec-slices@0.6.12
+pi install npm:@claytonfraga/spec-slices@0.6.13
 pi list
 pi
 ```
@@ -64,7 +140,7 @@ For an authorized continuous queue in Pi, use `/slice-continue` or submit
 The [stable Pi walkthrough](docs/pi-workflow.md) explains activation, pause
 conditions and how to resume. The 0.8.0 commands are documented below.
 
-Spec Slices 0.6.12 and 0.8.0 apply the bundled requirements policy
+Spec Slices 0.6.13 and 0.8.0 apply the bundled requirements policy
 automatically in Spec Kit and Pi. The policy is
 `.specify/extensions/spec-slices/guidance/requirements.md`. It defines
 source-linked criteria, objective readiness and completion, evidence-based
@@ -78,7 +154,7 @@ context or running checks. The Pi adapter uses it after turn completion
 and has a separate recovery path for context pressure.
 ## Which command should I use?
 
-The following table describes 0.6.12. The `/speckit.*` commands require the
+The following table describes 0.6.13. The `/speckit.*` commands require the
 project's Spec Kit integration. The Pi adapter supplies `/slice-verify`
 `/slice-run`, `/slice-continue` and `/slice-stop`.
 
@@ -90,26 +166,26 @@ project's Spec Kit integration. The Pi adapter supplies `/slice-verify`
 | Cancel future automatic turns | `/slice-stop` | Ends the authorized supervision |
 | Schedule one increment | `/slice-run` | May dispatch workers when capacity and task isolation permit |
 | Refresh the review after editing a document | `/speckit.spec-slices.sync` | Rebuilds the menu and publishes editable parts and indexes where needed |
-| Read the first open task in document order | `/speckit.spec-slices.task next` | Shows the original item, source paths and any available units |
+| Inspect the current admitted task | `/speckit.spec-slices.task next` | Shows the original item, source paths and any available units |
 | Inspect a particular task | `/speckit.spec-slices.task T010` | Shows that task and its unit menu |
 | Inspect one unit | `/speckit.spec-slices.task T010.2` | Shows the parent item, one action and its acceptance check |
 | Prepare for a tool that parses whole Markdown files | `/speckit.spec-slices.restore` | Reassembles the managed documents offline, preserving edits |
 
 These commands describe the requests made by the Pi prompts. Plain CLI task selectors read the queue.
-In 0.6.12, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
+In 0.6.13, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
 on the selected unit. To inspect a task without asking an agent to implement
 it, use the terminal commands in the [example](#before-and-after-one-task).
 
 ### Typed unit evidence in the stable release
 
-Spec Slices 0.6.12 enables typed verification for a unit when its approved
+Spec Slices 0.6.13 enables typed verification for a unit when its approved
 check declares a criterion and required JUnit cases. Configure the check to
 write a fresh report to `SPEC_SLICES_GATE_JUNIT`. Manual verification and
 structured resume apply the same assertions to that unit.
 
 For offline auditing, run `--gate-unit UNIT --receipt ID` with the ID from
 the gate result or resume. Revalidation compares the bound inputs and report
-without running the check again. See the [stable evidence gate reference](https://github.com/claytonfraga/spec-slices/blob/v0.6.12/README.md#evaluate-a-typed-evidence-gate-offline)
+without running the check again. See the [stable evidence gate reference](https://github.com/claytonfraga/spec-slices/blob/v0.6.13/README.md#evaluate-a-typed-evidence-gate-offline)
 for the approved plan, Playwright JUnit example, receipt rules and exit codes.
 
 ## Focused work and persistent checkpoints
@@ -118,7 +194,7 @@ for the approved plan, Playwright JUnit example, receipt rules and exit codes.
 Use `pi install npm:@claytonfraga/spec-slices@0.8.0` and the
 [matching Spec Kit ZIP](https://github.com/claytonfraga/spec-slices/releases/download/v0.8.0/spec-slices-0.8.0.zip)
 for this workflow. Use one adapter at a time. For stable structured
-verification, follow the [0.6.12 guide](docs/pi-workflow.md).
+verification, follow the [0.6.13 guide](docs/pi-workflow.md).
 
 A task is a Markdown checkbox. A unit is one check inside that task. A checkpoint
 records what was checked and which files supported that decision. Closing a
@@ -334,7 +410,7 @@ evidence. A lookup can miss an exception that uses different wording.
 
 ### Install by name from the publisher's catalog
 
-The [Spec Slices catalog](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.12/catalog.json)
+The [Spec Slices catalog](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.13/catalog.json)
 contains one pinned release and the SHA-256 digest of its ZIP. Use this
 alternative to direct installation if you want Spec Kit to find the
 extension by name. Review the catalog and archive first. Registering
@@ -342,26 +418,26 @@ this URL as an installation source trusts its publisher for this project.
 Keep the community catalog discovery-only.
 
 ```sh
-specify extension catalog add https://github.com/claytonfraga/spec-slices/releases/download/v0.6.12/catalog.json --name spec-slices --priority 1 --install-allowed
+specify extension catalog add https://github.com/claytonfraga/spec-slices/releases/download/v0.6.13/catalog.json --name spec-slices --priority 1 --install-allowed
 specify extension search spec-slices
 specify extension add spec-slices
 ```
 
 Check that the search result identifies the expected publisher and version.
 The catalog URL is version-specific. Future releases require a new URL.
-The [npm package](https://www.npmjs.com/package/@claytonfraga/spec-slices/v/0.6.12)
+The [npm package](https://www.npmjs.com/package/@claytonfraga/spec-slices/v/0.6.13)
 uses the same slicing engine.
 
 ### Install directly from the release archive
 
-For stable 0.6.12, install the pinned archive and check the reported version.
+For stable 0.6.13, install the pinned archive and check the reported version.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.12/spec-slices-0.6.12.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.13/spec-slices-0.6.13.zip
 specify extension info spec-slices
 ```
 
-### Check the active context in 0.6.12
+### Check the active context in 0.6.13
 
 Run this command from the project root in the active session.
 
@@ -378,7 +454,7 @@ unchanged.
 
 Outside those sessions, supply `SPEC_SLICES_CONTEXT`, an absolute
 `SPEC_SLICES_CONTEXT_FILE` path, or `--model ID --window N --used N`.
-For a local llama-server, select its URL explicitly. Stable 0.6.12 does
+For a local llama-server, select its URL explicitly. Stable 0.6.13 does
 not probe default ports.
 
 In portable mode, `utf8-bytes-estimate` counts one unit per UTF-8 byte.
@@ -429,7 +505,7 @@ and adapter against their release or Git revision when troubleshooting.
 
 ### Task units and Pi
 
-This section covers the separate 0.8.0 line. For 0.6.12, follow the [stable Pi guide](docs/pi-workflow.md).
+This section covers the separate 0.8.0 line. For 0.6.13, follow the [stable Pi guide](docs/pi-workflow.md).
 
 Install the [public Pi package](https://www.npmjs.com/package/@claytonfraga/spec-slices)
 and verify that it appears in the package list.
@@ -626,13 +702,13 @@ scheduling. A unit of `T055-A` is selected as `T055-A.1`. The
 v0.4.0 package may require `--map T055-A` followed by `--page` to read a
 suffixed task.
 Record evidence separately. `next` keeps returning T010 while it remains
-the first open task. It does not resolve project issue status or determine
+the selected task. It does not resolve project issue status or determine
 whether every dependency in prose is satisfied. Check the project tracker
 and prerequisites before acting on that item. Close the parent only after
 all original criteria pass.
 
 **Resume one unit at a time.** Use `/speckit.spec-slices.task resume` for
-the first action and check of the first open task. An unmapped task still
+the first action and check of the selected task. An unmapped task still
 returns its full Markdown item and an empty menu. To continue after
 validating all checks through T010.1, run:
 
@@ -678,15 +754,55 @@ In a trusted Pi project run `/slice-run` or send exactly
 These requests stop after one increment or a blocker. For continuous work
 use the [queue prompt](docs/pi-workflow.md#one-prompt-for-the-whole-queue). For a read-only preview use
 `python3 .specify/extensions/spec-slices/scripts/slices.py --schedule --agent-workers 2`.
-The caller limit defaults to one. The CLI never starts workers.
+The host supplies the worker limit.
 
-No project schedule is required. The planner reads open tasks in order, groups
-literal repository paths from tasks and units by [USn], and stops at ambiguous
-scope, shared files, dependencies or release checks. It cannot infer every
-semantic dependency. Review diffs before applying them. An optional
-`story-schedule.json` beside tasks.md can explicitly declare scopes and
-predecessors (schema examples in tests/test_schedule.py). It does not override
-capacity checks.
+A project can use automatic scope discovery. The planner groups literal
+repository paths in tasks and units by story. Labels such as `[US34-THEME]`
+and `[US01.06-A]` identify US34 and US01.06. A gate on US01 includes its
+dotted children. For legacy lists without an order policy, batch discovery
+retains the conservative open prefix, stopping at the first ambiguous or
+conflicting item. Single-worker selection keeps document order.
+
+To supply known paths or story dependencies, place `story-schedule.json`
+beside `tasks.md`. An explicit mapping replaces path discovery. List the
+full scope and membership of each mapped story. A path and its descendant
+conflict even when their spelling differs only in case.
+
+```json
+{
+  "enabled": true,
+  "max_workers": 2,
+  "stories": [
+    {"story":"US1","tasks":["T001"],"depends_on":[],"paths":["src/storage/"]},
+    {"story":"US2","tasks":["T003","T004"],"depends_on":[],"paths":["src/theme/"]}
+  ]
+}
+```
+
+The CLI starts no workers. A portable host can attest to available isolated
+workers and independent inference capacity with a positive `isolated_workers`
+in its current context snapshot. A measured `used` value and room for the
+slice and reserve are required for parallel work. The default is one worker
+without this capability. `--agent-workers` can lower the observed capacity.
+A requested count alone cannot create local model slots.
+
+**Coordinating independent callers.** A dispatcher can request one local
+reservation with `--pull --worker-id ID`. Use a unique ID per worker and
+a shared coordinator directory for all calls on that feature. The dispatcher
+passes the same ID to `--task resume --worker-id ID`, including when it
+supplies evidence. A repeat pull renews the assignment for 30 minutes.
+The response includes its Unix expiry time. Renew before expiry and stop
+writing if renewal fails. A closed or cancelled task frees capacity on the
+next request. Use `--release-worker ID` after stopping a worker and reconciling
+its edits. A changed or ineligible assignment blocks new grants pending
+reconciliation or expiry. An expired worker must pull again.
+
+Reservations use the POSIX workspace lock and private per-user state outside
+the project. Retry a busy lock with backoff. They coordinate cooperating
+callers in the same project root and feature under the same state directory.
+They cannot fence writes across machines or independent worktrees. Route
+allocation through the shared coordinator before handing work to isolated
+copies. Ordinary previews and single-worker resumes acquire no lease.
 
 Pi checks for a clean Git root, Linux, child tooling, a matching local model,
 known context usage, an idle server with no queue and two free slots. Each
