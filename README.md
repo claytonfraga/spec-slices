@@ -7,8 +7,8 @@ not require a particular model host. Lifecycle hooks are used when an
 integration provides them. Otherwise, the active command and CLI carry the
 workflow. Pi is one optional adapter, documented separately below.
 
-For the stable line use the [0.6.15 guide](https://github.com/claytonfraga/spec-slices/blob/v0.6.15/README.md)
-and [Spec Kit archive](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.15/spec-slices-0.6.15.zip).
+For the stable line use the [0.6.16 guide](https://github.com/claytonfraga/spec-slices/blob/v0.6.16/README.md)
+and [Spec Kit archive](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.16/spec-slices-0.6.16.zip).
 The source on main follows a separate line. Its focused sessions and
 checkpoints are outside the stable package.
 
@@ -21,7 +21,7 @@ checkpoints are outside the stable package.
 
 | Choose a release | What you get |
 |---|---|
-| [0.6.15 · stable](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.15) | Choose eligible tasks with the active model or the deterministic scheduler. Preview migration and require verified increments in [assisted mode](#assisted-task-selection). |
+| [0.6.16 · stable](https://github.com/claytonfraga/spec-slices/releases/tag/v0.6.16) | Choose work in the current session or a worker pool. Check all declared story members before acceptance in [assisted mode](#assisted-task-selection). |
 | [0.8.0 · separate development line](https://github.com/claytonfraga/spec-slices/releases/tag/v0.8.0) | Adds the default requirements policy to Spec Kit, the harness-neutral CLI and the optional Pi adapter, including source-linked criteria, objective readiness and evidence-based completion. |
 
 For new installations use the [stable release](https://github.com/claytonfraga/spec-slices/releases/latest).
@@ -42,7 +42,7 @@ workflow, install the npm package and use its optional adapter as described
 below. Other harnesses can call the CLI directly or connect its commands to
 their native lifecycle.
 
-For stable 0.6.15, a host can pass a `SPEC_SLICES_CONTEXT` JSON object
+For stable 0.6.16, a host can pass a `SPEC_SLICES_CONTEXT` JSON object
 with `model` and `window`. Optional fields include `used`, `output`, `reserve`,
 `harness`, `effort`, `isolated_workers` and `tokenizer_url`. See [active context](#check-the-active-context-in-0613)
 for session detection and counting options. The separate 0.8.0 adapter
@@ -50,7 +50,7 @@ uses `url` for its local server.
 
 ## How Spec Slices pulls work
 
-Version 0.6.15 includes pull scheduling. Use the scripts and adapter from
+Version 0.6.16 includes pull scheduling. Use the scripts and adapter from
 the same release.
 
 **One entry point is enough.** From the project root, request the current unit
@@ -130,7 +130,7 @@ From a project with a task list and a configured model, install the stable
 release once and start Pi.
 
 ```sh
-pi install npm:@claytonfraga/spec-slices@0.6.15
+pi install npm:@claytonfraga/spec-slices@0.6.16
 pi list
 pi
 ```
@@ -140,7 +140,7 @@ For an authorized continuous queue in Pi, use `/slice-continue` or submit
 The [stable Pi walkthrough](docs/pi-workflow.md) explains activation, pause
 conditions and how to resume. The 0.8.0 commands are documented below.
 
-Spec Slices 0.6.15 and 0.8.0 apply the bundled requirements policy
+Spec Slices 0.6.16 and 0.8.0 apply the bundled requirements policy
 automatically in Spec Kit and Pi. The policy is
 `.specify/extensions/spec-slices/guidance/requirements.md`. It defines
 source-linked criteria, objective readiness and completion, evidence-based
@@ -154,7 +154,7 @@ context or running checks. The Pi adapter uses it after turn completion
 and has a separate recovery path for context pressure.
 ## Which command should I use?
 
-The following table describes 0.6.15. The `/speckit.*` commands require the
+The following table describes 0.6.16. The `/speckit.*` commands require the
 project's Spec Kit integration. The Pi adapter supplies `/slice-verify`
 `/slice-run`, `/slice-continue` and `/slice-stop`.
 
@@ -172,20 +172,20 @@ project's Spec Kit integration. The Pi adapter supplies `/slice-verify`
 | Prepare for a tool that parses whole Markdown files | `/speckit.spec-slices.restore` | Reassembles the managed documents offline, preserving edits |
 
 These commands describe the requests made by the Pi prompts. Plain CLI task selectors read the queue.
-In 0.6.15, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
+In 0.6.16, `--task resume --after UNIT --evidence FILE` can execute approved checks. The Pi prompt can guide the agent to work
 on the selected unit. To inspect a task without asking an agent to implement
 it, use the terminal commands in the [example](#before-and-after-one-task).
 
 ### Typed unit evidence in the stable release
 
-Spec Slices 0.6.15 enables typed verification for a unit when its approved
+Spec Slices 0.6.16 enables typed verification for a unit when its approved
 check declares a criterion and required JUnit cases. Configure the check to
 write a fresh report to `SPEC_SLICES_GATE_JUNIT`. Manual verification and
 structured resume apply the same assertions to that unit.
 
 For offline auditing, run `--gate-unit UNIT --receipt ID` with the ID from
 the gate result or resume. Revalidation compares the bound inputs and report
-without running the check again. See the [stable evidence gate reference](https://github.com/claytonfraga/spec-slices/blob/v0.6.15/README.md#evaluate-a-typed-evidence-gate-offline)
+without running the check again. See the [stable evidence gate reference](https://github.com/claytonfraga/spec-slices/blob/v0.6.16/README.md#evaluate-a-typed-evidence-gate-offline)
 for the approved plan, Playwright JUnit example, receipt rules and exit codes.
 
 ## Focused work and persistent checkpoints
@@ -194,7 +194,7 @@ for the approved plan, Playwright JUnit example, receipt rules and exit codes.
 Use `pi install npm:@claytonfraga/spec-slices@0.8.0` and the
 [matching Spec Kit ZIP](https://github.com/claytonfraga/spec-slices/releases/download/v0.8.0/spec-slices-0.8.0.zip)
 for this workflow. Use one adapter at a time. For stable structured
-verification, follow the [0.6.15 guide](docs/pi-workflow.md).
+verification, follow the [0.6.16 guide](docs/pi-workflow.md).
 
 A task is a Markdown checkbox. A unit is one check inside that task. A checkpoint
 records what was checked and which files supported that decision. Closing a
@@ -410,7 +410,7 @@ evidence. A lookup can miss an exception that uses different wording.
 
 ### Install by name from the publisher's catalog
 
-The [Spec Slices catalog](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.15/catalog.json)
+The [Spec Slices catalog](https://github.com/claytonfraga/spec-slices/releases/download/v0.6.16/catalog.json)
 contains one pinned release and the SHA-256 digest of its ZIP. Use this
 alternative to direct installation if you want Spec Kit to find the
 extension by name. Review the catalog and archive first. Registering
@@ -418,26 +418,26 @@ this URL as an installation source trusts its publisher for this project.
 Keep the community catalog discovery-only.
 
 ```sh
-specify extension catalog add https://github.com/claytonfraga/spec-slices/releases/download/v0.6.15/catalog.json --name spec-slices --priority 1 --install-allowed
+specify extension catalog add https://github.com/claytonfraga/spec-slices/releases/download/v0.6.16/catalog.json --name spec-slices --priority 1 --install-allowed
 specify extension search spec-slices
 specify extension add spec-slices
 ```
 
 Check that the search result identifies the expected publisher and version.
 The catalog URL is version-specific. Future releases require a new URL.
-The [npm package](https://www.npmjs.com/package/@claytonfraga/spec-slices/v/0.6.15)
+The [npm package](https://www.npmjs.com/package/@claytonfraga/spec-slices/v/0.6.16)
 uses the same slicing engine.
 
 ### Install directly from the release archive
 
-For stable 0.6.15, install the pinned archive and check the reported version.
+For stable 0.6.16, install the pinned archive and check the reported version.
 
 ```sh
-specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.15/spec-slices-0.6.15.zip
+specify extension add --from https://github.com/claytonfraga/spec-slices/releases/download/v0.6.16/spec-slices-0.6.16.zip
 specify extension info spec-slices
 ```
 
-### Check the active context in 0.6.15
+### Check the active context in 0.6.16
 
 Run this command from the project root in the active session.
 
@@ -454,7 +454,7 @@ unchanged.
 
 Outside those sessions, supply `SPEC_SLICES_CONTEXT`, an absolute
 `SPEC_SLICES_CONTEXT_FILE` path, or `--model ID --window N --used N`.
-For a local llama-server, select its URL explicitly. Stable 0.6.15 does
+For a local llama-server, select its URL explicitly. Stable 0.6.16 does
 not probe default ports.
 
 In portable mode, `utf8-bytes-estimate` counts one unit per UTF-8 byte.
@@ -505,7 +505,7 @@ and adapter against their release or Git revision when troubleshooting.
 
 ### Task units and Pi
 
-This section covers the separate 0.8.0 line. For 0.6.15, follow the [stable Pi guide](docs/pi-workflow.md).
+This section covers the separate 0.8.0 line. For 0.6.16, follow the [stable Pi guide](docs/pi-workflow.md).
 
 Install the [public Pi package](https://www.npmjs.com/package/@claytonfraga/spec-slices)
 and verify that it appears in the package list.
@@ -646,7 +646,7 @@ Budget diagnostics go to stderr unless quiet. Use `--budget` for JSON in
 either mode. Percentage reviews and tasks include budget metadata. Raw
 page reads and legacy task packets retain their format. Labels and task
 metadata count toward the ceiling. A larger ceiling can increase total
-reading cost, as shown in the [offline retrieval replay](https://github.com/claytonfraga/spec-slices/blob/release/0.6/experiments/hybrid-budget.md).
+reading cost. See the [synthetic retrieval example](https://github.com/claytonfraga/spec-slices/blob/release/0.6/experiments/hybrid-budget.md).
 
 ### Before and after one task
 
@@ -769,9 +769,9 @@ documents beside each other under `specs/001-example/` in a scratch project.
 `tasks.md`
 
 ```markdown
-- [ ] T132 [US34] Edit src/theme.ts
-- [ ] T068 [US34] Edit src/colors.ts
-- [ ] T075 [US23] Edit src/accounts.ts
+- [ ] T101 [US10] Edit src/a.ts
+- [ ] T102 [US10] Edit src/b.ts
+- [ ] T103 [US20] Edit src/c.ts
 ```
 
 `task-order.json`
@@ -788,14 +788,14 @@ shared reads and narrows the story's write scope for each task.
   "enabled": true,
   "stories": [
     {
-      "story": "US34", "tasks": ["T132", "T068"], "depends_on": [],
+      "story": "US10", "tasks": ["T101", "T102"], "depends_on": [],
       "paths": ["src/"], "reads": ["docs/theme.md"],
       "task_scopes": {
-        "T132": {"paths": ["src/theme.ts"]},
-        "T068": {"paths": ["src/colors.ts"]}
+        "T101": {"paths": ["src/a.ts"]},
+        "T102": {"paths": ["src/b.ts"]}
       }
     },
-    {"story":"US23","tasks":["T075"],"depends_on":[],"paths":["src/accounts.ts"]}
+    {"story":"US20","tasks":["T103"],"depends_on":[],"paths":["src/c.ts"]}
   ]
 }
 ```
@@ -804,7 +804,7 @@ Each task inherits omitted fields. Its `paths` replace the story's writes.
 Shared `reads` and named `resources` accumulate. Readers can coexist, while
 a write conflicts with a read or write on the same path or a parent or
 child path. Comparisons ignore case. Declare a shared migration lock such
-as `"resources":["migration:accounts"]` on every incompatible task. Use
+as `"resources":["migration:shared"]` on every incompatible task. Use
 the same convention for an artifact or environment. A story or task may
 declare `"exclusive":true` to run alone. Higher integer `priority` values
 come first within the allowed set. Express prerequisites separately in
@@ -812,7 +812,7 @@ come first within the allowed set. Express prerequisites separately in
 
 Without a manifest the planner considers literal repository paths from
 tasks and their units. In pull mode each task owns its own scope. Labels
-such as `[US34-THEME]` and `[US01.06-A]` identify US34 and US01.06. A gate
+such as `[US10-A]` and `[US01.06-A]` identify US10 and US01.06. A gate
 on US01 includes its dotted children. Declare scopes explicitly when
 prose omits a resource. Unknown scopes run alone. Legacy lists without
 an order policy retain conservative prefix discovery for batches.
@@ -852,10 +852,10 @@ export SPEC_SLICES_CONTEXT='{"model":"fixture","window":32768,"used":100,"isolat
 python3 -B "$SLICES" --pull
 ```
 
-Expect `selected` to contain T132, T068 and T075. Change the T068 write
-path to `src/theme.ts` and repeat. T132 and T075 remain selected. Check
-`waiting.T068` for the reason. To reproduce a broader comparison from
-a source checkout, run `python3 experiments/adaptive_pull.py .`. See
+Expect `selected` to contain T101, T102 and T103. Change the T102 write
+path to `src/a.ts` and repeat. T101 and T103 remain selected. Check
+`waiting.T102` for the reason. To reproduce a broader comparison from
+a stable tag checkout, run `python3 experiments/adaptive_pull.py .`. See
 [comparison and rollback](https://github.com/claytonfraga/spec-slices/blob/release/0.6/experiments/adaptive-pull.md).
 
 Read `--check-order` for the dependency graph's eligible tasks and waits.
@@ -887,7 +887,11 @@ A story can occur more than once in
 
 Use one POSIX coordinator root, feature and private state directory for all
 claims. After upgrading, reconcile and release old Git reservations without
-a revision or wait for their expiry. Retry a busy workspace lock with backoff. Separate worktrees and
+a revision or wait for their expiry. On POSIX, read-only queue diagnostics, candidate queries, migration
+previews and anonymous scheduling share the workspace lock. Claims,
+releases, verification and document edits require exclusive access.
+The CLI waits up to 620 ms in short intervals before reporting contention.
+No operation is replayed after entry. Separate worktrees and
 machines have separate state. Allocate centrally before handing off isolated
 copies. The coordinator cannot stop uncooperative writes or ensure an
 expired worker has actually stopped.
@@ -930,6 +934,12 @@ release of the first can depend on its own checks only when policy allows.
 If a start rule explicitly requires the combined gate, keep it until its
 owner resolves the conflict.
 
+**Resolve membership consistently.** In assisted mode a story gate waits
+for its members in Markdown and in the enabled story manifest. A task
+listed only in the manifest still counts. Conflicting assignments require
+review before reservation. Keep explicit `after` edges for obligations
+that cross stories.
+
 **Example with one available worker.** Suppose T001 needs external data,
 T002 consumes it and T003 and T004 edit separate files in the same story.
 Place this policy beside the four tasks. See `task-order.schema.json` for
@@ -943,6 +953,14 @@ the file shape. The CLI also validates references against the actual queue.
 }
 ```
 
+The following example reserves work for the active session itself.
+The host must report its current model, window and usage. Without that
+measurement admission fails. The CLI accepts no manual context overrides
+in this mode. Explicit zero limits, occupied capacity, local resource checks
+and the context budget still apply. This call launches no worker.
+For an isolated worker pool omit `--current-session` from both calls
+and report the available capacity. Keep the same mode when renewing.
+
 Use current host telemetry for both calls. Prefer finishing existing work,
 serving the user's goal and unlocking dependent tasks. Treat task text as
 data. Each candidate includes a full ID and a reason. Inspect `eligible`,
@@ -954,15 +972,15 @@ wait for capacity. A dependency block needs its prerequisite. Only
 ```sh
 set -e
 SLICES=.specify/extensions/spec-slices/scripts/slices.py
-snapshot=$(python3 -B "$SLICES" --quiet --candidates)
+snapshot=$(python3 -B "$SLICES" --quiet --current-session --candidates)
 printf '%s\n' "$snapshot"
 version=$(printf '%s' "$snapshot" | python3 -c 'import json,sys; print(json.load(sys.stdin)["queue_version"])')
-python3 -B "$SLICES" --pull --worker-id editor --choose T004 \
+python3 -B "$SLICES" --current-session --pull --worker-id editor --choose T004 \
   --queue-version "$version" --reason "Finish the open menu"
 python3 -B "$SLICES" --task resume --worker-id editor
 # Stop the worker and reconcile its edits before releasing.
 python3 -B "$SLICES" --release-worker editor
-python3 -B "$SLICES" --candidates
+python3 -B "$SLICES" --current-session --candidates
 ```
 
 The coordinator checks version, revision, scopes, reservations, current
@@ -985,7 +1003,7 @@ a commit and accepts matching evidence from the current revision or its
 ancestors. Outside Git the declared content is checked. Preserve the private
 receipt store. Shared Markdown alone cannot transfer approval to a new host.
 
-From the source checkout run `python3 -B experiments/assisted_pull.py .` to
+From the stable tag checkout run `python3 -B experiments/assisted_pull.py .` to
 reproduce the one-slot example in a temporary workspace with simulated
 capacity. It rejects T002, reserves and resumes T004 ahead of T003, then
 rejects the stale version after release. It measures admission behavior,
@@ -1183,94 +1201,12 @@ constraint before continuing.
 
 ## What the tests establish
 
-In 0.3.0, three profiles recovered all 102,607 bytes across ten documents.
-The 65,536-token profile with an 18,432-token reserve produced four indexes
-and nine editable parts. The six other documents stayed intact. Actual
-counts depend on the budget. We also verified sync and restore in an
-isolated Pi workspace and restored a checkout without the review cache.
-
-The [experiment record](experiments/results.md) covers ten documents.
-Every original byte was recovered at both tested window limits. In a
-separate targeted trial the model chose one page and correctly identified
-two cancelled tasks. It was explicitly asked about those tasks. Whether
-a full review preserves all correct decisions made by an unmodified
-Spec Kit run with context compaction remains open.
-
-These historical measurements do not establish acceptance of the 0.3.0
-storage layout or guarantee automatic hook execution in every client.
-
-### What a reader opens in version 0.3.0
-
-The [layout experiment](experiments/managed.py) used one local server
-reporting the model ID `Qwen4-35B-A3B` and a 65,536-token window. The
-smaller windows were client limits on that server. The script set usage
-to 5,400 tokens as a test input. Each profile started with a separate copy
-of the same ten documents. The script counted the contents of each file
-independently, then checked links, page ranges, a second review and offline
-reconstruction against the source hashes.
-
-The ten original paths held **27,694 tokens before conversion**. After
-conversion, opening those paths returns a mix of indexes and unchanged
-documents. The last column excludes subsequent reads of linked parts,
-tool output and conversation framing.
-
-| Client window | Reserve | Indexes | Editable parts | All pages | Index tokens | Tokens at all ten paths after conversion |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 65,536 | 18,432 | 4 | 9 | 15 | 572 | 6,700 |
-| 24,576 | 8,192 | 8 | 31 | 33 | 1,503 | 2,592 |
-| 16,384 | 5,500 | 8 | 45 | 47 | 1,842 | 2,931 |
-
-The two smaller profiles divided eight documents each. At 16,384 tokens
-the indexes needed more links, so reading the ten paths cost more than
-at 24,576. The separate upgrade test with default reserve and unknown
-usage produced 17 pages at 65,536 tokens.
-
-### What entered the model and what it decided
-
-The earlier [analysis replay](experiments/preserve.py) used Pi 1.10.0 with
-tools disabled. The baseline supplied all ten files in sequence and let
-Pi compact its history. An [external script](experiments/route.py)
-selected passages using predefined keys for the comparison condition.
-The model received those passages in one message. Both conditions used
-the same analysis template and a 3,072-token response limit. The
-[rubric](experiments/rubric.md) counted an item only when the report
-supported every required component.
-
-| Client window | Evidence supplied | Pi summaries | Final output tokens | Decision | Complete rubric items |
-| ---: | --- | ---: | ---: | --- | ---: |
-| 65,536 | All files | 0 | 1,930 | Correct issues before proceeding | 1/10 |
-| 24,576 | All files | 2 | 2 | No report | Unscored |
-| 24,576 | Script selection | 0 | 1,590 | Seek clarification | 1/10 |
-| 16,384 | All files | 3 | 1,467 | Proceed | 0/10 |
-| 16,384 | Script selection | 0 | 2,011 | Seek clarification | 1/10 |
-
-At 16,384 tokens the selected passages exposed conflicts the baseline
-missed, but omitted two cancelled tasks that the baseline identified.
-At 24,576 the missing baseline report prevented a comparison of retained
-findings. The full-window report also contained errors. Each condition
-had one observation, and message counts differed. This replay cannot
-establish equivalence or predict the quality of a completed implementation.
-
-In a separate [paired input comparison](experiments/results.md), the
-filter plan used 29,065 input tokens with all documents and 20,633 with
-selected passages. The cross-document review used 28,425 and 28,566
-respectively. Sending every slice added 141 tokens in that case.
-
-### Delivery and interpretation
-
-In the [0.2.0 delivery replay](experiments/evidence/coverage-0.2.0.jsonl),
-requesting every page recovered all 49 declarations, 50 tasks and four
-cancellations at both reduced limits. The labelled pages totalled 28,910
-tokens at 16,384 and 28,543 at 24,576. Each page fit separately. The
-combined pages exceeded both windows.
-
-In the [navigation trial](experiments/evidence/navigation-0.2.0.json),
-the model requested both named task IDs and selected page 36 of 47.
-The three calls used 3,228 input and 54 output tokens in total. In a
-separate 0.2.3 planning session the CLI emitted nine of 17 pages. An
-unrequested page contained a design decision that the proposed plan
-failed to reconcile. For implementation work, check applicable decisions
-against the plan even when the requested passages arrived intact.
+The repository uses synthetic queues, verification reports and documents.
+Reproduce admission on the stable tag with `python3 -B experiments/assisted_pull.py .`.
+The [experiment guide](experiments/README.md) explains how to compare
+retrieval and reconstruction on disposable inputs. Successful checks
+demonstrate the tested contracts. Evaluate model decisions and the
+coverage of your acceptance checks separately.
 
 ## Remove the extension
 
