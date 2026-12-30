@@ -1,4 +1,4 @@
-"""Paired conformance test with synthetic scenarios modeled on T010 and T045.
+"""Paired conformance test with synthetic export and import scenarios.
 
 Use: python3 -B experiments/evidence_gate_compare.py BASELINE_ROOT CANDIDATE_ROOT
 The same producer runs on both sides. Candidate plans add only gate metadata.
@@ -12,18 +12,17 @@ import sys
 from tempfile import TemporaryDirectory
 import xml.etree.ElementTree as ET
 
-# Cases registered on GitHub issue #23. The held-out rows have separate inputs.
 CASES = (
-    ("T010-http-only", ("sessions#http",), ("sessions#upgrade_expiry",), (), 0, "incomplete"),
-    ("zero-tests", (), ("sessions#upgrade_expiry",), (), 0, "incomplete"),
-    ("T045-matrix", ("browser#chromium_light", "browser#firefox_dark"),
-     ("browser#chromium_light", "browser#firefox_dark"), (), 0, "passed"),
-    ("old-artifact-only", None, ("sessions#upgrade_expiry",), (), 0, "incomplete"),
-    ("holdout-skipped", ("security#valid", "security#forbidden"),
-     ("security#forbidden",), ("security#forbidden",), 0, "incomplete"),
-    ("holdout-complete", ("isolated#expired", "isolated#logout"),
-     ("isolated#expired", "isolated#logout"), (), 0, "passed"),
-    ("failed-command", ("sessions#upgrade_expiry",), ("sessions#upgrade_expiry",), (), 7, "failed"),
+    ("preview-only", ("Export#preview",), ("Export#complete",), (), 0, "incomplete"),
+    ("zero-tests", (), ("Export#complete",), (), 0, "incomplete"),
+    ("two-formats", ("Export#text", "Export#binary"),
+     ("Export#text", "Export#binary"), (), 0, "passed"),
+    ("old-artifact-only", None, ("Export#complete",), (), 0, "incomplete"),
+    ("import-skipped", ("Import#empty", "Import#full"),
+     ("Import#full",), ("Import#full",), 0, "incomplete"),
+    ("import-complete", ("Import#text", "Import#binary"),
+     ("Import#text", "Import#binary"), (), 0, "passed"),
+    ("failed-command", ("Export#complete",), ("Export#complete",), (), 7, "failed"),
 )
 
 PRODUCER = """import os, pathlib, sys
@@ -50,11 +49,11 @@ def scenario(source, root, case, strict):
     name, cases, required, skipped, code, _ = case
     feature = root / "specs" / "001-evidence"
     feature.mkdir(parents=True)
-    task = "T045" if name == "T045-matrix" else "T010"
+    task = "T101"
     unit = task + ".1"
     (feature / "tasks.md").write_text(f"- [ ] {task} Verify the example\n")
     (feature / "task-units.json").write_text(json.dumps({task: [["Run checks", "Inspect evidence"]]}))
-    criterion = "FR-031: disallow access after upgrade expiry."
+    criterion = "FR-001: Process every input row."
     (feature / "spec.md").write_text(f"# Spec\n\n- {criterion}\n")
     (root / "producer.py").write_text(PRODUCER)
     (root / "behavior.txt").write_text("example input")
@@ -66,7 +65,7 @@ def scenario(source, root, case, strict):
         (root / "legacy-junit.xml").write_bytes(create_xml(required, ()))
     cmd = {"id": "checks", "argv": [sys.executable, "producer.py", str(code)], "inputs": inputs}
     if strict:
-        cmd.update(criterion={"id": "FR-031", "source": "specs/001-evidence/spec.md",
+        cmd.update(criterion={"id": "FR-001", "source": "specs/001-evidence/spec.md",
                               "text": f"- {criterion}"},
                    junit={"required_cases": list(required), "min_passed": len(required)})
     (feature / "unit-checks.json").write_text(json.dumps({unit: [cmd]}))
@@ -85,7 +84,7 @@ def scenario(source, root, case, strict):
     assert cli("--approve-checks", plan["sha256"])[0] == 0
     flag = "--gate-unit" if strict else "--verify-unit"
     _, receipt = cli(flag, unit)
-    if strict and name == "T045-matrix":
+    if strict and name == "two-formats":
         assert receipt["status"] == "passed"
         token = receipt["receipt_id"]
         (root / "unrelated.md").write_text("Outside verification scope.")
@@ -93,7 +92,7 @@ def scenario(source, root, case, strict):
         (root / "behavior.txt").write_text("Changed relevant input.")
         assert cli(flag, unit, "--receipt", token)[1]["status"] == "stale"
         (root / "behavior.txt").write_text("example input")
-        (feature / "spec.md").write_text(f"# Spec\n\n- {criterion} Apply to all accounts.\n")
+        (feature / "spec.md").write_text(f"# Spec\n\n- {criterion} Include empty inputs.\n")
         assert cli(flag, unit, "--receipt", token)[1]["status"] == "stale"
     assert (root / "calls").read_text() == "1"
     return receipt["status"]

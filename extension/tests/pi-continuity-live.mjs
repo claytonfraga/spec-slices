@@ -1,4 +1,4 @@
-// Reproduce the T026 -> T027 turn boundary in real Pi, using a loopback model.
+// Reproduce the T301 -> T302 turn boundary in real Pi, using a loopback model.
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { createServer } from "node:http"
@@ -29,8 +29,8 @@ const server = createServer(async (req, res) => {
     const payload = JSON.parse(raw)
     const messages = JSON.stringify(payload.messages)
     const stage = stages.length
-    if (pull && stage === 0) assert.match(messages, /First eligible task: T026/)
-    const task = stage < 2 ? "T026" : "T027"
+    if (pull && stage === 0) assert.match(messages, /First eligible task: T301/)
+    const task = stage < 2 ? "T301" : "T302"
     let delta
     if (stage === 1 && (failed || aborted)) {
       stages.push(failed ? "provider-error" : "user-abort")
@@ -39,15 +39,15 @@ const server = createServer(async (req, res) => {
       return
     }
     if (stage === 0 || (stage === 2 && !stalled)) {
-      if (stage === 2) assert.match(messages, /Next eligible task: T027/)
+      if (stage === 2) assert.match(messages, /Next eligible task: T302/)
       delta = { tool_calls: [{ index: 0, id: "call_" + stage, type: "function",
         function: { name: "bash", arguments: JSON.stringify({
           command: 'python3 fixture.py ' + task,
         }) } }] }
     } else {
-      if (stage >= 2) assert.match(messages, /Next eligible task: T027/)
+      if (stage >= 2) assert.match(messages, /Next eligible task: T302/)
       assert.ok(stage <= 3, "unexpected repeated provider call")
-      delta = { content: stage === 1 ? "T026 verified. Will continue with T027 later." : "Turn finished." }
+      delta = { content: stage === 1 ? "T301 verified. Will continue with T302 later." : "Turn finished." }
     }
     stages.push(delta.tool_calls ? "close-" + task : "stop-" + task)
     res.writeHead(200, { "Content-Type": "text/event-stream" })
@@ -69,11 +69,11 @@ let child
 try {
   mkdirSync(agent)
   mkdirSync(feature, { recursive: true })
-  const waiting = "- [ ] T025 [US3] Waiting for an external dependency\n"
-  writeFileSync(tasks, (pull ? waiting : "") + "- [ ] T026 Verify reading notifications\n- [ ] T027 Verify notifications list\n")
+  const waiting = "- [ ] T300 [US3] Waiting for an external dependency\n"
+  writeFileSync(tasks, (pull ? waiting : "") + "- [ ] T301 Verify row sorting\n- [ ] T302 Verify sorted output\n")
   writeFileSync(join(feature, "task-order.json"), JSON.stringify({
-    version: 1, requires: { T027: ["T026"] },
-    ...(pull ? { mode: "pull", blocked: { T025: "External review" } } : {}),
+    version: 1, requires: { T302: ["T301"] },
+    ...(pull ? { mode: "pull", blocked: { T300: "External review" } } : {}),
   }))
   writeFileSync(join(root, "fixture.py"), [
     "import sys",
@@ -82,7 +82,7 @@ try {
     'tasks = Path("specs/001-fixture/tasks.md")',
     'original = tasks.read_text()',
     'assert "- [ ] " + task in original, "duplicated verification"',
-    'if task == "T027": assert "- [x] T026" in original',
+    'if task == "T302": assert "- [x] T301" in original',
     'with Path("checks-ran").open("a") as log: log.write(task + "\\n")',
     'tasks.write_text(original.replace("- [ ] " + task, "- [x] " + task))',
   ].join("\n"))
@@ -117,19 +117,19 @@ try {
     if (modelError) throw modelError
     assert.ok(settled, "Pi did not settle")
     const taskRemains = baseline || stalled || failed || aborted
-    assert.deepEqual(stages, ["close-T026", ...(aborted ? ["user-abort"] : failed ? ["provider-error"] :
-      ["stop-T026", ...(baseline ? [] : stalled ? ["stop-T027", "stop-T027"] : ["close-T027", "stop-T027"])])])
+    assert.deepEqual(stages, ["close-T301", ...(aborted ? ["user-abort"] : failed ? ["provider-error"] :
+      ["stop-T301", ...(baseline ? [] : stalled ? ["stop-T302", "stop-T302"] : ["close-T302", "stop-T302"])])])
     assert.equal(readFileSync(join(root, "checks-ran"), "utf8"),
-      taskRemains ? "T026\n" : "T026\nT027\n")
-    assert.match(readFileSync(tasks, "utf8"), taskRemains ? /\[ \] T027/ : /\[x\] T027/)
+      taskRemains ? "T301\n" : "T301\nT302\n")
+    assert.match(readFileSync(tasks, "utf8"), taskRemains ? /\[ \] T302/ : /\[x\] T302/)
     if (pull) assert.ok(readFileSync(tasks, "utf8").startsWith(waiting))
-    console.log(pull ? "Real Pi pulled T026 and T027 without closing blocked T025." :
-      baseline ? "Baseline settled with T027 open." :
-      stalled ? "Real Pi bounded retries and retained T027 open." :
-      failed ? "Real Pi reported a provider failure and preserved T027." :
-      aborted ? "Real Pi honored the user abort and preserved T027." :
-      limited ? "Real Pi continued to T027 after an output-length stop." :
-        "Real Pi continued after T026 and closed T027, with one verification per task.")
+    console.log(pull ? "Real Pi pulled T301 and T302 without closing blocked T300." :
+      baseline ? "Baseline settled with T302 open." :
+      stalled ? "Real Pi bounded retries and retained T302 open." :
+      failed ? "Real Pi reported a provider failure and preserved T302." :
+      aborted ? "Real Pi honored the user abort and preserved T302." :
+      limited ? "Real Pi continued to T302 after an output-length stop." :
+        "Real Pi continued after T301 and closed T302, with one verification per task.")
   } finally {
     clearTimeout(timer)
   }

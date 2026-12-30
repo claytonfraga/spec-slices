@@ -1,7 +1,8 @@
 """Read-only migration and evidence-aware closure on disposable queues."""
 import json
+import os
 from pathlib import Path
-from unittest import TestCase
+from unittest import TestCase, skipUnless
 from unittest.mock import patch
 
 from scripts import slices, task_order, verification
@@ -149,6 +150,61 @@ class Migration(TestCase):
         self.assertIn("task-order.json#/blocked/S2", reasons[0]["origin"])
         self.assertIn("tasks.md:2", reasons[1]["origin"])
 
+    def test_migration_honors_scheduled_members_even_when_markdown_is_partially_tagged(self):
+        self.policy(mode="pull", requires={"T001": [], "T002": []},
+                    gates={"T003": {"story": "US1", "release": ["T004"]}})
+        self.tasks.write_text("- [x] T001 [US1] Build A\n- [ ] T002 Build B\n"
+                              "- [ ] T003 Accept\n- [ ] T004 Publish\n")
+        self.tasks.with_name("story-schedule.json").write_text(json.dumps(dict(enabled=True, stories=[
+            dict(story="US1", tasks=["T001", "T002", "T003", "T004"], depends_on=[], paths=[])])))
+        before = self.snapshot()
+        with patch.object(verification, "completions", return_value=({"T001": ["verify-a"]}, {})):
+            result = self.preview()
+        self.assertEqual(self.snapshot(), before)
+        self.assertIn("T003", result["before"]["eligible"])
+        self.assertEqual(result["after"]["eligible"], ["T002"])
+        origin, = result["after"]["origins"]["T003"]
+        self.assertEqual(origin["prerequisite"], "T002")
+        self.assertIn("task-order.json#/gates/T003/story", origin["origin"])
+        self.assertIn("story-schedule.json#/stories/0/tasks/1", origin["origin"])
+
+    def test_mapping_alone_supplies_membership_and_cancelled_members_require_review(self):
+        self.policy(mode="pull", selection="assisted", requires={"T001": []},
+                    gates={"T003": {"story": "US1"}})
+        self.tasks.write_text("- [ ] T001 Build\n- [ ] T003 Accept\n")
+        file = self.tasks.with_name("story-schedule.json")
+        policy = dict(enabled=False, stories=[
+            dict(story="US1.2", tasks=["T001"], depends_on=[], paths=[])])
+        for enabled in (None, False, True):
+            if enabled is not None:
+                file.write_text(json.dumps(dict(policy, enabled=enabled)))
+            reason = task_order.check(self.tasks)["waiting"]["T003"]
+            self.assertIn("T001" if enabled else "unmatched gate story", reason)
+        self.tasks.write_text(self.tasks.read_text().replace("[ ] T001", "[x] T001"))
+        with patch.object(verification, "completions", return_value=({"T001": ["verify-a"]}, {})):
+            self.assertEqual(self.preview()["after"]["eligible"], ["T003"])
+        self.tasks.write_text(self.tasks.read_text().replace("[x] T001", "[~] T001"))
+        result = self.preview()["after"]
+        self.assertEqual(result["eligible"], [])
+        self.assertIn("cancelled prerequisite T001", result["waiting"]["T003"])
+        self.assertIn("story-schedule.json", result["origins"]["T003"][0]["origin"])
+
+    def test_contradictory_assignment_reports_both_sources(self):
+        self.policy(mode="pull", selection="assisted", requires={"T001": []},
+                    gates={"T003": {"story": "US1"}})
+        self.tasks.with_name("story-schedule.json").write_text(json.dumps(dict(enabled=True, stories=[
+            dict(story="US1", tasks=["T001"], depends_on=[], paths=[])])))
+        for header, tag in (("", "[US2]"), ("## US2\n", "")):
+            self.tasks.write_text(header + f"- [ ] T001 {tag} Build\n- [ ] T003 Accept\n")
+            report = self.preview()["after"]
+            self.assertEqual(report["eligible"], [])
+            for fragment in ("tasks.md:", "T001", "US2", "US1", "story-schedule.json#/stories/0/tasks/0"):
+                self.assertIn(fragment, report["diagnostic"])
+            with self.assertRaisesRegex(ValueError, "T001"):
+                self.invoke("--check-order")
+        self.tasks.write_text("## US2\n- [ ] T001 [US1.2-A] Build\n- [ ] T003 Accept\n")
+        self.assertIn("T001", task_order.check(self.tasks)["waiting"]["T003"])
+
     def test_checked_story_still_waits_for_predecessor_and_detects_mixed_cycle(self):
         path = self.policy(mode="pull", selection="assisted",
                            requires={"T001": [], "T002": [], "T003": ["T002"], "T004": []})
@@ -172,6 +228,36 @@ class ReceiptMigration(TestCase):
     configure = test_gate.TypedGateCLI.configure
     approve = test_gate.TypedGateCLI.approve
     snapshot = Migration.snapshot
+
+    @skipUnless(os.name == "posix", "Local reservations require the POSIX workspace lock")
+    def test_gate_choice_requires_receipts_for_all_mapped_members(self):
+        os.environ["SPEC_SLICES_CONTEXT"] = json.dumps(
+            dict(model="test", window=32768, used=100, isolated_workers=1))
+        self.tasks.write_text("- [ ] T001 [US1] Build A\n- [ ] T002 Build B\n- [ ] T003 Accept\n")
+        self.tasks.with_name("task-order.json").write_text(json.dumps(dict(
+            version=1, mode="pull", selection="assisted", requires={"T001": [], "T002": []},
+            gates={"T003": {"story": "US1"}})))
+        self.tasks.with_name("story-schedule.json").write_text(json.dumps(dict(enabled=True, stories=[
+            dict(story="US1", tasks=["T001", "T002"], depends_on=[], paths=[])])))
+        self.configure()
+        checks = json.loads(self.config.read_bytes())["T010.1"]
+        self.config.write_text(json.dumps({"T001": checks, "T002": checks}))
+        self.approve()
+        claim = ("--pull", "--worker-id", "reviewer", "--choose", "T003",
+                 "--reason", "Check story acceptance", "--queue-version")
+        for task in ("T001", "T002"):
+            self.cli("--gate-unit", task)
+            self.tasks.write_text(self.tasks.read_text().replace("[ ] " + task, "[x] " + task))
+            candidates, _ = self.cli("--candidates")
+            version = candidates["queue_version"]
+            if task == "T001":
+                self.assertEqual(candidates["eligible"], ["T002"])
+                error, _ = self.cli(*claim, version, code=1)
+                self.assertIn("T002", error)
+                self.assertEqual(self.cli("--candidates")[0], candidates)
+            else:
+                self.assertEqual(candidates["eligible"], ["T003"])
+                self.assertEqual(self.cli(*claim, version)[0]["selected"], ["T003"])
 
     def test_preview_preserves_local_receipt_and_approval_without_running_commands(self):
         self.tasks.write_text("- [ ] T010 Build\n- [ ] T020 Ship\n")

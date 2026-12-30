@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.16
+
+- Let read-only queue queries share a POSIX lock and retry short contention
+  before entry. Keep mutations and evidence checks exclusive.
+
+- Include members declared in an enabled scheduling manifest in assisted
+  story gates. Diagnose contradictory membership before admission.
+- Support an explicit choice in one measured session without requiring a
+  pool. Add a session-scoped selection tool to the optional Pi adapter.
+- Replace project-derived benchmark inputs and examples with synthetic data.
+
 ## 0.6.15
 
 - Add opt-in assisted selection to pull queues. Inspect all candidates,
@@ -37,7 +48,7 @@
 - Expose a read-only queue-state command for lifecycle adapters and CI.
 - Add Pi queue supervision across normal turn stops, with explicit start,
   cancellation, dependency preflight and bounded no-progress retries.
-- Verify the T026/T027 transition and the stalled case in Pi 1.12.0 with
+- Verify the transition between independent tasks and the stalled case in Pi 1.12.0 with
   a deterministic model fixture.
 
 ## 0.6.11

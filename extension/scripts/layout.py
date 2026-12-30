@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import time
 from urllib.parse import quote
 
 if __package__:
@@ -19,16 +20,22 @@ OWNER = ".spec-slices"
 
 
 @contextmanager
-def workspace_lock():
+def workspace_lock(*, shared=False):
     # Advisory locking prevents two local writers from swapping the same parts.
     if os.name == "posix":
         import fcntl
         fd = os.open(".", os.O_RDONLY)
         try:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise ValueError("Another Spec Slices operation is active. Retry shortly.")
+            mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
+            # Bound contention latency. Never repeat an operation after entry.
+            for delay in (0.02, 0.04, 0.08, 0.16, 0.32, None):
+                try:
+                    fcntl.flock(fd, mode | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if delay is None:
+                        raise ValueError("Another Spec Slices operation is active. Retry shortly.")
+                    time.sleep(delay)
             yield
         finally:
             os.close(fd)

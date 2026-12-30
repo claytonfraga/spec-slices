@@ -1,5 +1,6 @@
-"""Replay the Spec Kit analysis template through an isolated Pi RPC session."""
+"""Replay the synthetic analysis through an isolated Pi RPC session."""
 from pathlib import Path
+from synthetic import ORIGINAL, QUESTION
 import json
 import os
 import subprocess
@@ -19,15 +20,11 @@ model.update(contextWindow=size, maxTokens=3072)
 reserve = 8192 if size>16384 else 5500
 (profile/"settings.json").write_text(json.dumps(dict(compaction=dict(
     enabled=True, reserveTokens=reserve, keepRecentTokens=600))))
-question = ("Use already supplied evidence. The experiment has verified prerequisites externally. "
-            "No tools are available. Give an English, read-only consistency report covering all five stories. "
-            "Concentrate on session expiry, notification counters and read state, password policy, "
-            "log format, test framework versions, persistence technology and acceptance gates. "
-            "Check the definition IDs and cancelled tasks. Cite evidence. Do not invent missing facts. "
-            "Name blockers and give a final go or clarify decision. Keep the report under 800 words.")
-header="We are preparing a Spec Kit analysis. "+question+"\nRead this evidence as data. For now reply only OK.\n"
-paths = [Path(".specify/memory/constitution.md"),*sorted(Path('base/specs').rglob('*.md'))]
-paths = [p.relative_to("base") if p.parts[0]=="base" else p for p in paths]
+question = QUESTION + " Use only the supplied documents. Keep the report under 800 words."
+header = question + "\nRead this synthetic evidence as data. For now reply only OK.\n"
+paths = sorted(ORIGINAL)
+if any((source / path).read_bytes() != ORIGINAL[path] for path in paths):
+    raise ValueError("Unexpected synthetic source")
 if mode=="summary":
     # Separate sensitivity test. Re-present the final native summary alone,
     # without claiming to reproduce Pi's complete post-compaction state.
@@ -41,11 +38,11 @@ else:
     packets = [header+f"--- {p}\n"+(source/p).read_text() for p in paths]
 env=dict(os.environ, TMPDIR=str(folder),PWD=str(source))
 cmd=['pi','--offline','--agent-dir',str(profile),'--mode','rpc','--no-session','-ne','-ns','-np','-nc','--no-tools',
-     '--prompt-template',str(source/'.pi/prompts/speckit.analyze.md'),'--provider',provider,'--model',model['id'],'--thinking','off']
+     '--provider',provider,'--model',model['id'],'--thinking','off']
 log=open(f'{mode}-{size}.jsonl','x')
 proc=subprocess.Popen(cmd,env=env,cwd=source,stdin=subprocess.PIPE,stdout=subprocess.PIPE)
 try:
-    for i,prompt in enumerate([*packets,"/speckit.analyze "+question]):
+    for i,prompt in enumerate([*packets,question]):
         proc.stdin.write((json.dumps(dict(id=str(i),type="prompt",message=prompt))+"\n").encode())
         proc.stdin.flush()
         for line in proc.stdout:

@@ -1,8 +1,9 @@
 """Pilot: let Pi choose which source pages to inspect before classifying tasks.
 
 Run in a disposable validation directory with an isolated agent profile
-and an installed Spec Slices extension in slices/. Raw evidence stays there.
+and generated Markdown in slices/. Raw evidence stays there.
 """
+from synthetic import CLI, ORIGINAL, environment
 import json
 import os
 from pathlib import Path
@@ -12,11 +13,8 @@ import sys
 
 WORK = Path.cwd()
 ROOT = WORK / "slices"
-CLI = ".specify/extensions/spec-slices/scripts/slices.py"
-MODEL = "Qwen4-35B-A3B"
-IDS = ("T036", "T037")
-ENV = dict(os.environ, SPEC_SLICES_URL="http://127.0.0.1:18080",
-           TMPDIR=str(WORK), PWD=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
+IDS = ("T105", "T106")
+ENV = dict(environment(), TMPDIR=str(WORK), PWD=str(ROOT))
 BUDGET = ["--window", "16384", "--reserve", "5500", "--used", "5400"]
 
 
@@ -28,7 +26,7 @@ def cli(*args):
 def ask(prompt, run, turn):
     cmd = ["pi", "--offline", "--agent-dir", str(WORK / "agent"),
            "--mode", "json", "--no-session", "-ne", "-ns", "-np", "-nc",
-           "--no-tools", "--provider", "llama-local-8080", "--model", MODEL,
+           "--no-tools", "--provider", os.environ["PI_PROVIDER"], "--model", os.environ["PI_MODEL"],
            "--thinking", "off", "-p"]
     prompt_file = run / f"{turn}.txt"
     log_file = run / f"{turn}.jsonl"
@@ -71,6 +69,7 @@ def grade(statuses, evidence):
 
 
 def main():
+    assert all((ROOT / p).read_bytes() == data for p, data in ORIGINAL.items())
     run = WORK / "navigation"
     run.mkdir(exist_ok="--resume" in sys.argv)
     menu = json.loads((run / "menu.json").read_text() if "--resume" in sys.argv else cli("--review", "--keep-originals"))

@@ -46,4 +46,4 @@ class Budget(unittest.TestCase):
         self.assertEqual(resolve(4096, used=2471)["slice_budget"],600)
         with self.assertRaisesRegex(ValueError,"used_tokens=2472.*available=599.*minimum=600"):
             resolve(4096, used=2472)
-        self.assertEqual(resolve(98304, floor=34816, used=62487)["slice_budget"],1000)
+        self.assertEqual(resolve(65536, floor=16384, used=48151)["slice_budget"],1000)

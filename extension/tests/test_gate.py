@@ -16,9 +16,9 @@ class TypedGateCLI(unittest.TestCase):
     def setUp(self):
         test_verification.VerificationCLI.setUp(self)
         self.spec = self.tasks.with_name("spec.md")
-        self.criterion = "- FR-031: Expire an inactive connection after upgrade."
+        self.criterion = "- FR-001: Export all input rows."
         self.spec.write_text("# Specification\n\n" + self.criterion + "\n")
-        self.junit = '<testsuite><testcase classname="Session" name="upgrade"/></testsuite>'
+        self.junit = '<testsuite><testcase classname="Export" name="complete"/></testsuite>'
         self.command = ("import os; from pathlib import Path; "
                         "Path(os.environ['SPEC_SLICES_GATE_JUNIT']).write_text(" + repr(self.junit) + ")")
         self.strict = ("--gate-unit", "T010.1")
@@ -30,8 +30,8 @@ class TypedGateCLI(unittest.TestCase):
         check = {
             "id": "criterion-test", "argv": [sys.executable, "-c", command or self.command],
             "inputs": ["source"], "timeout": 5,
-            "criterion": {"id": "FR-031", "source": str(self.spec), "text": self.criterion},
-            "junit": {"required_cases": ["Session#upgrade"], "min_passed": 1},
+            "criterion": {"id": "FR-001", "source": str(self.spec), "text": self.criterion},
+            "junit": {"required_cases": ["Export#complete"], "min_passed": 1},
         }
         self.config.write_text(json.dumps({"T010.1": [check, *optional]}))
 
@@ -45,14 +45,14 @@ class TypedGateCLI(unittest.TestCase):
         self.assertNotIn("schema", self.cli("--verify-unit", "T010.1")[0])
 
     def test_no_bypass_by_manual_verify_or_resume(self):
-        self.configure(self.command.replace('name="upgrade"', 'name="http"'))
+        self.configure(self.command.replace('name="complete"', 'name="preview"'))
         self.approve()
         for args, code in ((self.strict, 3), (("--verify-unit", "T010.1"), 1),
                            (self.advance, 1)):
             result, _ = self.cli(*args, code=code)
             self.assertEqual(result["status"], "incomplete")
             self.assertEqual(result["schema"], gate.SCHEMA)
-            self.assertEqual(result["checks"][0]["evidence"]["required"], {"Session#upgrade": "missing"})
+            self.assertEqual(result["checks"][0]["evidence"]["required"], {"Export#complete": "missing"})
             self.assertNotIn("review_parent", result)
 
     def test_stale_report_cannot_be_reused_after_tampering(self):
@@ -77,7 +77,7 @@ class TypedGateCLI(unittest.TestCase):
         subprocess.run(command + ["add", "unrelated"], check=True)
         subprocess.run(command + ["commit", "-qm", "unrelated"], check=True)
         self.tasks.write_bytes(self.tasks.read_bytes().replace(b"- [ ] T010", b"- [x] T010"))
-        self.spec.write_text(self.spec.read_text() + "\n- FR-032: Outside this gate.\n")
+        self.spec.write_text(self.spec.read_text() + "\n- FR-002: Outside this gate.\n")
         saved, _ = self.cli(*self.strict, "--receipt", result["receipt_id"])
         self.assertEqual(saved["status"], "passed")
         self.assertTrue(saved["reused"])
@@ -120,26 +120,26 @@ class TypedGateCLI(unittest.TestCase):
 
     def test_junit_duplicate_and_malformed_inputs_fail_closed(self):
         for contents in ('<!DOCTYPE testsuite [<!ENTITY foo "x">]><testsuite/>',
-                         '<testsuite><testcase classname="Session" name="upgrade"/>'
-                         '<testcase classname="Session" name="upgrade"/></testsuite>',
+                         '<testsuite><testcase classname="Export" name="complete"/>'
+                         '<testcase classname="Export" name="complete"/></testsuite>',
                          '<testsuite tests="100" failures="0"/>',
-                         '<testsuite><system-out><testcase classname="Session" name="upgrade"/>'
+                         '<testsuite><system-out><testcase classname="Export" name="complete"/>'
                          '</system-out></testsuite>',
-                         '<testsuite><testcase classname="Session" name="upgrade" '
+                         '<testsuite><testcase classname="Export" name="complete" '
                          'status="notrun" result="suppressed"/></testsuite>',
-                         '<testsuite><testcase classname="Session" name="upgrade">'
+                         '<testsuite><testcase classname="Export" name="complete">'
                          '<j:failure xmlns:j="urn:junit"/></testcase></testsuite>'):
             file = Path("report.xml")
             file.write_text(contents)
             self.assertEqual(gate.evaluate_junit(
-                file, {"min_passed": 1, "required_cases": ["Session#upgrade"]})["status"], "incomplete")
+                file, {"min_passed": 1, "required_cases": ["Export#complete"]})["status"], "incomplete")
 
     def test_rejects_malformed_typed_plan_and_receipt_traversal(self):
         self.configure()
         original = json.loads(self.config.read_text())
-        for edit in ({"criterion": {"id": "FR-031", "source": "../spec.md", "text": "- FR-031: a"}},
+        for edit in ({"criterion": {"id": "FR-001", "source": "../spec.md", "text": "- FR-001: a"}},
                      {"inputs": []},
-                     {"junit": {"required_cases": ["Session#upgrade", "Session#upgrade"], "min_passed": 1}}):
+                     {"junit": {"required_cases": ["Export#complete", "Export#complete"], "min_passed": 1}}):
             self.config.write_text(json.dumps({"T010.1": [dict(original["T010.1"][0], **edit)]}))
             invalid, _ = self.cli(*self.strict, code=2)
             self.assertEqual(invalid["status"], "invalid_plan")

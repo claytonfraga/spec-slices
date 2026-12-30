@@ -5,16 +5,19 @@ import json
 import os
 
 folder = Path.cwd()
-sys.path.insert(0,str(folder/"slices/.specify/extensions/spec-slices/scripts"))
-from slices import endpoint, generate, split
+from synthetic import CLI, ORIGINAL, QUERIES
+sys.path.insert(0, str(CLI.parent))
+from slices import generate, split
 
 os.chdir("slices")
-model,window,count=endpoint(os.environ["SPEC_SLICES_URL"])
+model, window, count = "synthetic", 65536, len
 keys=json.loads((folder/"keys.json").read_text())
+assert keys == QUERIES
+assert all(Path(name).read_bytes() == raw for name, raw in ORIGINAL.items())
 for size in [24576,16384]:
     reserve=8192 if size==24576 else 5500
     assert size<=window
-    # Leave space for the analysis template, system text, chat framing and reply.
+    # Leave space for the analysis prompt, system text, chat framing and reply.
     allowance=size-reserve-5400
     result=generate(model,size,count,used=5400,reserve=reserve)
     manifest=json.loads(Path(result["manifest"]).read_text())

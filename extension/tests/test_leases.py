@@ -25,8 +25,8 @@ class Reservations(unittest.TestCase):
         test_review.ReviewCLI.setUp(self)
         os.environ["XDG_STATE_HOME"] = str(Path.cwd() / "state")
         self.state = verification.state_directory(self.tasks.parent, create=False) / "workers.json"
-        self.tasks.write_text("- [ ] T132 [US34] src/a.py\n- [ ] T068 [US34] src/b.py\n"
-                              "- [ ] T075 [US23] src/c.py\n- [ ] T076 [US23] src/d.py\n")
+        self.tasks.write_text("- [ ] T101 [US10] src/a.py\n- [ ] T102 [US10] src/b.py\n"
+                              "- [ ] T103 [US20] src/c.py\n- [ ] T104 [US20] src/d.py\n")
         self.tasks.with_name("task-order.json").write_text('{"version":1,"mode":"pull"}')
         self.capacity(2)
 
@@ -59,7 +59,7 @@ class Reservations(unittest.TestCase):
 
     def test_concurrent_same_story_and_idempotent_retries(self):
         result = self.race("a", "b", "c", "d")
-        self.assertCountEqual(result, ["T132", "T068", None, None])
+        self.assertCountEqual(result, ["T101", "T102", None, None])
         owners = {worker: task for worker, task in zip("abcd", result) if task}
         self.assertEqual({w: r["task"] for w, r in json.loads(self.state.read_text()).items()}, owners)
         owner = next(iter(owners))
@@ -73,26 +73,26 @@ class Reservations(unittest.TestCase):
             with self.subTest(total=total):
                 self.capacity(total, available_workers=1, **extra)
                 result = self.race(*workers)
-                self.assertCountEqual(result, ["T132", None, None])
-                owner = workers[result.index("T132")]
-                self.assertEqual(self.pull(owner)["next"], "T132")
+                self.assertCountEqual(result, ["T101", None, None])
+                owner = workers[result.index("T101")]
+                self.assertEqual(self.pull(owner)["next"], "T101")
                 self.assertIsNone(self.pull("extra")["next"])
                 self.read("--release-worker", owner)
-                self.assertEqual(self.pull("extra")["next"], "T132")
+                self.assertEqual(self.pull("extra")["next"], "T101")
                 self.read("--release-worker", "extra")
 
     def test_concurrent_one_task_and_expired_owner_cannot_release_successor(self):
-        self.tasks.write_text("- [ ] T132 [US34] src/a.py\n")
+        self.tasks.write_text("- [ ] T101 [US10] src/a.py\n")
         result = self.race("old", "other", "third")
-        self.assertCountEqual(result, ["T132", None, None])
-        old = ("old", "other", "third")[result.index("T132")]
+        self.assertCountEqual(result, ["T101", None, None])
+        old = ("old", "other", "third")[result.index("T101")]
         expires = json.loads(self.state.read_text())[old]["expires"]
         with patch("scripts.leases.time.time", return_value=expires):
             self.invoke("--task", "resume", "--worker-id", old, reject=True)
-            self.assertEqual(self.pull("new")["next"], "T132")
+            self.assertEqual(self.pull("new")["next"], "T101")
             self.assertIsNone(self.read("--release-worker", old)["released"])
-            self.assertEqual(self.read("--task", "resume", "--worker-id", "new")["task"], "T132")
-        self.assertEqual(self.tasks.read_text(), "- [ ] T132 [US34] src/a.py\n")
+            self.assertEqual(self.read("--task", "resume", "--worker-id", "new")["task"], "T101")
+        self.assertEqual(self.tasks.read_text(), "- [ ] T101 [US10] src/a.py\n")
 
     def test_readers_never_create_renew_or_prune_reservations(self):
         previews = [("--queue-state",), ("--check-order",), ("--schedule",), ("--pull",)]
@@ -104,46 +104,46 @@ class Reservations(unittest.TestCase):
         for args in [*previews, ("--task", "resume", "--worker-id", "a")]:
             self.read(*args)
         with patch("scripts.leases.time.time", return_value=expires):
-            self.assertEqual(self.read("--pull")["next"], "T132")
+            self.assertEqual(self.read("--pull")["next"], "T101")
         self.assertEqual((self.state.read_bytes(), self.state.stat().st_ino), before)
 
     def test_one_slot_refill_after_completion_cancellation_and_capacity_changes(self):
         first, second = self.pull("a")["next"], self.pull("b")["next"]
-        self.assertEqual([first, second], ["T132", "T068"])
+        self.assertEqual([first, second], ["T101", "T102"])
         before = self.state.read_bytes()
         for total in (1, 0):
             self.capacity(total)
             self.assertIsNone(self.pull("c")["next"])
             self.assertEqual(self.state.read_bytes(), before)
             self.assertEqual(self.read("--task", "resume", "--worker-id", "b")["task"], second)
-        self.tasks.write_text(self.tasks.read_text().replace("[ ] T132", "[x] T132"))
+        self.tasks.write_text(self.tasks.read_text().replace("[ ] T101", "[x] T101"))
         self.capacity(1)
         self.assertIsNone(self.pull("c")["next"])
         self.capacity(2, occupied_workers=1, available_workers=1)
-        self.assertEqual(self.pull("c")["next"], "T075")
+        self.assertEqual(self.pull("c")["next"], "T103")
         self.assertEqual(self.read("--task", "resume", "--worker-id", "b")["task"], second)
         self.assertIsNone(self.pull("d")["next"])
-        self.tasks.write_text(self.tasks.read_text().replace("[ ] T075", "[~] T075"))
-        self.assertEqual(self.pull("d")["next"], "T076")
+        self.tasks.write_text(self.tasks.read_text().replace("[ ] T103", "[~] T103"))
+        self.assertEqual(self.pull("d")["next"], "T104")
         self.assertEqual(self.tasks.read_text().count("[ ]"), 2)
 
     def test_failed_verification_requires_release_then_another_worker_can_retry(self):
-        self.tasks.with_name("task-units.json").write_text('{"T132":[["Build","Check"]]}')
+        self.tasks.with_name("task-units.json").write_text('{"T101":[["Build","Check"]]}')
         command = dict(id="broken", argv=[sys.executable, "-c", "raise SystemExit(1)"])
-        self.tasks.with_name("unit-checks.json").write_text(json.dumps({"T132.1": [command]}))
+        self.tasks.with_name("unit-checks.json").write_text(json.dumps({"T101.1": [command]}))
         self.read("--approve-checks", self.read("--check-plan")["sha256"])
         Path("proof").write_text("Candidate")
         self.pull("a")
         self.pull("b")
         with self.assertRaises(SystemExit):
-            self.invoke("--task", "resume", "--worker-id", "a", "--after", "T132.1", "--evidence", "proof")
+            self.invoke("--task", "resume", "--worker-id", "a", "--after", "T101.1", "--evidence", "proof")
         self.assertIsNone(self.pull("c")["next"])
-        self.assertEqual(self.read("--release-worker", "a")["released"], "T132")
+        self.assertEqual(self.read("--release-worker", "a")["released"], "T101")
         self.assertIsNone(self.read("--release-worker", "a")["released"])
-        replacement = self.read("--pull", "--worker-id", "c", "--exclude-task", "T132")
-        self.assertEqual(replacement["next"], "T075")
+        replacement = self.read("--pull", "--worker-id", "c", "--exclude-task", "T101")
+        self.assertEqual(replacement["next"], "T103")
         self.read("--release-worker", "c")
-        self.assertEqual(self.pull("retry")["next"], "T132")
+        self.assertEqual(self.pull("retry")["next"], "T101")
         self.assertEqual(self.tasks.read_text().count("[ ]"), 4)
 
     def git(self, *args):
@@ -160,11 +160,11 @@ class Reservations(unittest.TestCase):
         Path("src").mkdir()
         self.commit("baseline")
         command = dict(id="check", argv=["true"], inputs=["contract"])
-        self.tasks.with_name("unit-checks.json").write_text(json.dumps({"T068": [command]}))
+        self.tasks.with_name("unit-checks.json").write_text(json.dumps({"T102": [command]}))
         self.pull("a")
         self.commit("unrelated")
-        self.assertEqual(self.read("--task", "resume", "--worker-id", "a")["task"], "T132")
-        self.assertEqual(self.pull("b")["next"], "T068")
+        self.assertEqual(self.read("--task", "resume", "--worker-id", "a")["task"], "T101")
+        self.assertEqual(self.pull("b")["next"], "T102")
         for worker, changed in (("a", "src/a.py"), ("b", "contract")):
             self.commit(changed)
             before = self.state.read_bytes()
@@ -182,20 +182,20 @@ class Reservations(unittest.TestCase):
         spec = self.tasks.with_name("spec.md")
         criterion = "- FR-1: The candidate must pass."
         spec.write_text(criterion)
-        self.tasks.with_name("task-units.json").write_text('{"T132":[["Build","Check"]]}')
+        self.tasks.with_name("task-units.json").write_text('{"T101":[["Build","Check"]]}')
         junit = '<testsuite><testcase classname="Build" name="check"/></testsuite>'
         script = ("import os; from pathlib import Path; "
                   f"Path(os.environ['SPEC_SLICES_GATE_JUNIT']).write_text({junit!r})")
         check = dict(id="build", argv=[sys.executable, "-c", script], inputs=["src/a.py"],
                      criterion=dict(id="FR-1", source=str(spec), text=criterion),
                      junit=dict(required_cases=["Build#check"], min_passed=1))
-        self.tasks.with_name("unit-checks.json").write_text(json.dumps({"T132.1": [check]}))
+        self.tasks.with_name("unit-checks.json").write_text(json.dumps({"T101.1": [check]}))
         self.read("--approve-checks", self.read("--check-plan")["sha256"])
         self.pull("a")
-        result = self.read("--task", "resume", "--worker-id", "a", "--after", "T132.1", "--evidence", "proof")
+        result = self.read("--task", "resume", "--worker-id", "a", "--after", "T101.1", "--evidence", "proof")
         self.assertTrue(result["review_parent"])
         receipt, = self.state.parent.glob("verify-*/result.json")
-        gate = ["--gate-unit", "T132.1"]
+        gate = ["--gate-unit", "T101.1"]
         reuse = [*gate, "--receipt", receipt.parent.name]
         self.commit("unrelated")
         confirmed = self.read(*reuse)
@@ -235,9 +235,9 @@ class Reservations(unittest.TestCase):
         self.state.write_text(json.dumps(rows))
         self.invoke("--task", "resume", "--worker-id", "a", reject=True)
         self.assertIsNone(self.pull("b")["next"])
-        self.assertEqual(self.read("--release-worker", "a")["released"], "T132")
-        self.assertEqual(self.pull("b")["next"], "T132")
-        checks = {"T132": [dict(id="added", argv=["true"])]}
+        self.assertEqual(self.read("--release-worker", "a")["released"], "T101")
+        self.assertEqual(self.pull("b")["next"], "T101")
+        checks = {"T101": [dict(id="added", argv=["true"])]}
         self.tasks.with_name("unit-checks.json").write_text(json.dumps(checks))
         self.invoke("--task", "resume", "--worker-id", "b", reject=True)
         self.assertIsNone(self.pull("b")["next"])
@@ -259,4 +259,4 @@ class Reservations(unittest.TestCase):
                 self.pull("b")
         self.assertEqual(self.state.read_bytes(), before)
         self.assertCountEqual(self.state.parent.iterdir(), files)
-        self.assertEqual(self.pull("b")["next"], "T068")
+        self.assertEqual(self.pull("b")["next"], "T102")

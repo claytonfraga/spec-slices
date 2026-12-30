@@ -106,26 +106,37 @@ def inventory(path, raw, records):
     return locations, stories, states
 
 
-def _story_edges(path, states):
-    """Expand only declared predecessor stories, including for already checked tasks."""
+def _story_schedule(path, states, stories, loc):
+    """Resolve membership and predecessor edges from one validated manifest."""
     if __package__:
         from . import schedule
     else:
         import schedule
     file = layout.safe(path.with_name("story-schedule.json"))
     if not file.exists():
-        return
+        return {}, []
     policy = load(file)
     try:
         schedule._policy(policy, states)
     except ValueError as exc:
         raise ValueError(f"{file}: {exc}") from exc
-    if policy["enabled"]:
-        members = {s["story"]: s["tasks"] for s in policy["stories"]}
-        for index, story in enumerate(policy["stories"]):
-            for predecessor in story["depends_on"]:
-                for task in story["tasks"]:
-                    yield task, members[predecessor], f"{file}#/stories/{index}/depends_on"
+    if not policy["enabled"]:
+        return {}, []
+    members = {s["story"]: s["tasks"] for s in policy["stories"]}
+    assignments, edges = {}, []
+    for index, row in enumerate(policy["stories"]):
+        origin = f"{file}#/stories/{index}"
+        story = row["story"]
+        for offset, task in enumerate(row["tasks"]):
+            source = f"{origin}/tasks/{offset}"
+            owner = stories[task][0]
+            # As in schedule._candidates, a dotted child may use its root scope.
+            if owner and story not in (owner, owner.split(".")[0]):
+                raise ValueError(f"Story {owner} at {loc[task]} conflicts with {story} at {source}")
+            assignments[task] = story, source
+            for predecessor in row["depends_on"]:
+                edges.append((task, members[predecessor], origin + "/depends_on"))
+    return assignments, edges
 
 
 def check(path, raw=None, records=None):
@@ -228,6 +239,7 @@ def evaluate(path, raw, records, sources, config, *, trace=None):
             finals[policy["final"]] = f"{file}#/final"
             require(policy["final"], list(policy.get("gates", {})), f"{file}#/final")
 
+    assignments, story_edges = _story_schedule(path, states, stories, loc) if assisted else ({}, [])
     for gate, (rule, origin) in gates.items():
         if "after" in rule:
             require(gate, rule["after"], origin + "/after")
@@ -243,19 +255,21 @@ def evaluate(path, raw, records, sources, config, *, trace=None):
             for key, (owner, tags) in stories.items():
                 if key in gates or key in finals or key in releases:
                     continue
-                names = [owner or "", *tags]
+                scheduled, source = assignments.get(key, ("", None))
+                names = [owner or "", *tags, scheduled]
                 if any(name.casefold() == story.casefold() or
                        (re.fullmatch(r"US\d+(?:\.\d+)*", story, re.I) and
                         name.casefold().startswith(story.casefold() + ".")) for name in names):
                     matched = True
-                    require(gate, [key], origin + "/story " + story)
+                    via = f"{source} ({loc[key]})" if source else loc[key]
+                    rule_origin = origin + "/story " + story
+                    require(gate, [key], f"{rule_origin} via {via}" if assisted else rule_origin)
             if assisted and not matched and gate in graph:
                 hold(gate, "Review unmatched gate story " + story, origin + "/story", review=True)
 
-    if assisted:
-        for task, deps, origin in _story_edges(path, states):
-            # A story constraint says nothing about dependencies within that story.
-            require(task, deps, origin, declares_start=False)
+    for task, deps, origin in story_edges:
+        # A story constraint says nothing about dependencies within that story.
+        require(task, deps, origin, declares_start=False)
 
     if mode == "pull":
         for final, origin in finals.items():

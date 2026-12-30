@@ -1,24 +1,21 @@
-"""Run from .validation/live. Measure evidence coverage, not generated answers."""
+"""Compare selected passages and exhaustive reviews of the synthetic fixture."""
 import collections
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
 import sys
-from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from synthetic import CLI, ORIGINAL, environment
 
 
 ROOT = Path.cwd()
 WORKSPACE = ROOT / "slices"
-CLI = WORKSPACE / ".specify/extensions/spec-slices/scripts/slices.py"
 USED = 5400
 PROFILES = ((16384, 5500), (24576, 8192))
-HEADER = re.compile(rb"^--- (.+?\.md) (?:@(\d+)|\[(\d+):(\d+)\] ---)\n", re.M)
+HEADER = re.compile(rb"^--- (.+?\.md) (?:@(\d+)|\[(\d+):(\d+)\](?: prev:\d+)?(?: next:\d+)? ---)\n", re.M)
 DEFINITION = re.compile(rb"^- \*\*((?:FR|RNF|SC)-\d+)\*\*:")
 TASK = re.compile(rb"^- \[(.)\] (T\d+) (.*)$")
-CANCELLED = {"T002", "T036", "T037", "T038"}
+CANCELLED = {"T105", "T106"}
 
 
 def require(condition, message):
@@ -32,35 +29,12 @@ def sources(folder):
             for p in sorted((folder / tree).rglob("*.md"))}
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        raise ValueError("Unexpected tokenizer redirect")
-
-
-def tokenizer(url):
-    location = urlsplit(url)
-    require(location.scheme == "http" and location.hostname in {"localhost", "127.0.0.1", "::1"}
-            and not location.query and not location.fragment, "Expected a local server")
-    client = build_opener(ProxyHandler({}), NoRedirect())
-
-    def measure(data):
-        body = json.dumps({"content": data.decode(), "add_special": False}).encode()
-        req = Request(url.rstrip("/") + "/tokenize", body, {"Content-Type": "application/json"})
-        with client.open(req, timeout=60) as response:
-            ids = json.load(response)["tokens"]
-        require(isinstance(ids, list) and ids and all(type(i) is int for i in ids),
-                "Invalid token count")
-        return len(ids)
-
-    return measure
-
-
 def review(window, reserve, limit):
     def run(*flags):
         return subprocess.check_output(
-            [sys.executable, "-B", str(CLI), "--window", str(window), "--reserve",
+            [sys.executable, "-B", str(CLI), "--quiet", "--window", str(window), "--reserve",
              str(reserve), "--used", str(USED), "--limit", str(limit), *flags],
-            cwd=WORKSPACE, env={**os.environ, "TMPDIR": str(ROOT), "PYTHONDONTWRITEBYTECODE": "1"})
+            cwd=WORKSPACE, env=environment())
 
     index = json.loads(run("--review", "--keep-originals"))
     pages = index["pages"]
@@ -86,8 +60,8 @@ def inventory(original):
                 if task[1] == b"~" or task[3].startswith(b"~~"):
                     cancelled.add(key)
     counts = collections.Counter(key.split("-")[0] for key in declarations)
-    require(counts == {"FR": 35, "RNF": 7, "SC": 7}, "Unexpected declaration inventory")
-    require(len(tasks) == 50 and cancelled == CANCELLED, "Unexpected task inventory")
+    require(counts == {"FR": 2, "RNF": 1, "SC": 1}, "Unexpected declaration inventory")
+    require(len(tasks) == 7 and cancelled == CANCELLED, "Unexpected task inventory")
     return declarations, tasks
 
 
@@ -118,10 +92,10 @@ def examine(pages, original, measure, limit, complete):
                 cursor[path] = end
                 body = expected
             else:
-                require(header[2] is not None, "Expected legacy offset")
+                require(header[2] is not None, "Expected selected offset")
                 start = int(header[2])
                 body = body.rstrip(b"\r\n")
-                require(original[path][start:].startswith(body), "Legacy offset mismatch in " + path)
+                require(original[path][start:].startswith(body), "Selected offset mismatch in " + path)
             lines.update((path, line) for line in body.splitlines() if line.strip())
     missing = sorted(key for key, item in declarations.items() if item not in lines)
     absent = sorted(key for key, item in tasks.items() if item not in lines)
@@ -130,27 +104,24 @@ def examine(pages, original, measure, limit, complete):
         require(seen == set(original), "Incomplete file inventory")
         require(all(cursor[k] == len(v) for k, v in original.items()), "Incomplete byte coverage")
         require(not missing and not absent, "Declaration or task line split or missing")
-    else:
-        require({"T036", "T037"} <= set(omitted), "Legacy cancellation baseline changed")
     return dict(files=len(seen), declarations=len(declarations) - len(missing),
                 tasks=len(tasks) - len(absent), missing_cancelled=omitted,
-                pages=len(pages), page_tokens=token_counts, total_tokens=sum(token_counts),
+                pages=len(pages), page_bytes=token_counts, total_bytes=sum(token_counts),
                 verified_bytes=sum(cursor.values()) if complete else None)
 
 
 def main():
-    require(ROOT.name == "live" and ROOT.parent.name == ".validation", "Run from .validation/live")
     original = sources(ROOT / "base")
-    require(len(original) == 10 and sources(WORKSPACE) == original, "Source snapshots differ")
-    measure = tokenizer(os.environ["SPEC_SLICES_URL"])
+    require(ORIGINAL == sources(WORKSPACE) == original, "Source snapshots differ")
+    measure = len
     for window, reserve in PROFILES:
         limit = window - reserve - USED
         old = json.loads((ROOT / f"selected-{window}.json").read_text())
-        legacy = examine([text.encode() for text in old], original, measure, limit, False)
+        selected = examine([text.encode() for text in old], original, measure, limit, False)
         full = examine(review(window, reserve, limit), original, measure, limit, True)
         require(sources(WORKSPACE) == original == sources(ROOT / "base"), "Sources changed")
         print(json.dumps(dict(window=window, reserve=reserve, used=USED, limit=limit,
-                              legacy=legacy, review=full), sort_keys=True), flush=True)
+                              counter="utf8-bytes", selected=selected, review=full), sort_keys=True), flush=True)
 
 
 if __name__ == "__main__":

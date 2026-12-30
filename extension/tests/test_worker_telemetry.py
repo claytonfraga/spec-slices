@@ -18,8 +18,8 @@ class WorkerTelemetry(unittest.TestCase):
     def setUp(self):
         test_review.ReviewCLI.setUp(self)
         os.environ["XDG_STATE_HOME"] = str(Path.cwd() / "state")
-        self.tasks.write_text("- [ ] T132 [US34] src/a.go\n- [ ] T068 [US34] src/b.go\n"
-                              "- [ ] T075 [US23] src/c.go\n- [ ] T076 [US24] src/d.go\n")
+        self.tasks.write_text("- [ ] T101 [US10] src/a.go\n- [ ] T102 [US10] src/b.go\n"
+                              "- [ ] T103 [US20] src/c.go\n- [ ] T104 [US30] src/d.go\n")
         self.tasks.with_name("task-order.json").write_text('{"version":1,"mode":"pull"}')
         self.host = dict(model="selected", window=32768, used=1100)
 
@@ -28,7 +28,7 @@ class WorkerTelemetry(unittest.TestCase):
             return json.loads(self.invoke(command, *args))
 
     def test_remote_capacity_and_explicit_ceilings(self):
-        for name in ("Claude", "Gemini"):
+        for name in ("Host A", "Host B"):
             for count in (0, 1, 2, 3, 4, 10):
                 with self.subTest(harness=name, count=count):
                     host = dict(self.host, harness=name, isolated_workers=count)
@@ -37,7 +37,7 @@ class WorkerTelemetry(unittest.TestCase):
                     self.assertEqual(plan["telemetry"]["isolated_workers"], count)
                     self.assertEqual(plan, self.plan(host, command="--schedule"))
                     if count == 3:
-                        self.assertEqual({a["task"] for a in plan["assignments"]}, {"T132", "T068", "T075"})
+                        self.assertEqual({a["task"] for a in plan["assignments"]}, {"T101", "T102", "T103"})
         self.assertEqual(self.plan(host, "--agent-workers", 0)["workers"], 0)
         self.assertEqual(self.plan(host, "--agent-workers", 2)["workers"], 2)
         self.assertEqual(self.plan(dict(host, infrastructure_workers=1))["workers"], 1)

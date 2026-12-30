@@ -14,7 +14,7 @@ const cwd = join(root, "repo")
 const agent = join(root, "agent")
 const feature = join(cwd, "specs/001-example")
 const tasks = join(feature, "tasks.md")
-const ids = ["T132", "T068", "T075", "T076"]
+const ids = ["T101", "T102", "T103", "T104"]
 const calls = []
 const waiting = new Map()
 let child, report, failure
@@ -49,10 +49,10 @@ const server = createServer(async (req, res) => {
     // Keep two requests in flight. The fourth must start as soon as one finishes.
     if (calls.length === 3) {
       assert.deepEqual([...calls].sort(), ids.slice(0, 3).sort())
-      waiting.get("T132")()
-      waiting.delete("T132")
+      waiting.get("T101")()
+      waiting.delete("T101")
     } else if (calls.length === 4) {
-      assert.equal(id, "T076")
+      assert.equal(id, "T104")
       for (const send of waiting.values()) send()
       waiting.clear()
     }
@@ -64,7 +64,7 @@ const server = createServer(async (req, res) => {
 try {
   mkdirSync(agent)
   mkdirSync(feature, { recursive: true })
-  const original = ids.map((id, i) => "- [ ] " + id + " [US" + (i < 2 ? 34 : 23) + "] src/" + i + ".ts\n").join("")
+  const original = ids.map((id, i) => "- [ ] " + id + " [US" + (i < 2 ? 10 : 20) + "] src/" + i + ".ts\n").join("")
   writeFileSync(tasks, original)
   writeFileSync(join(feature, "task-order.json"), '{"version":1,"mode":"pull"}')
   const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" })
@@ -105,7 +105,7 @@ try {
     assert.equal(git("worktree", "list", "--porcelain").match(/^worktree /gm).length, 5)
     assert.equal(readFileSync(tasks, "utf8"), original)
     assert.equal(git("status", "--porcelain"), "")
-    console.log("Pi ran T132, T068, T075 concurrently and pulled T076 before the other workers completed.")
+    console.log("Pi ran T101, T102, T103 concurrently and pulled T104 before the other workers completed.")
   } finally { clearTimeout(timer) }
 } finally {
   if (child && child.exitCode === null && child.signalCode === null) {

@@ -23,7 +23,7 @@ const server = createServer(async (req, res) => {
   const send = payload => res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(payload))
   try {
     if (req.url === "/v1/models") return send({ data: [{ id: "fixture" }] })
-    if (req.url === "/props") return send({ default_generation_settings: { n_ctx: 98304 } })
+    if (req.url === "/props") return send({ default_generation_settings: { n_ctx: 65536 } })
     let raw = ""
     for await (const chunk of req) raw += chunk
     const payload = JSON.parse(raw)
@@ -43,43 +43,43 @@ const server = createServer(async (req, res) => {
       assert.ok(payload.tools.some(entry => entry.function.name === "spec_slices_resume"))
       assert.ok(messages.toLowerCase().includes("use spec_slices_resume"), "the queue prompt prefers structured resume")
       stages.push("pressure")
-      promptTokens = 63520
-      choice = tool("T045.3", "proof3.txt")
+      promptTokens = 49152
+      choice = tool("T201.3", "proof3.txt")
     } else if (fallback && stages.at(-1) === "pressure") {
       assert.match(messages, /awaiting_context_recovery/)
       stages.push("settle-before-manual-compaction")
-      promptTokens = 63520
+      promptTokens = 49152
       choice = { content: "Fixture allows the host to handle recovery." }
     } else if (["pressure", "settle-before-manual-compaction"].includes(stages.at(-1))) {
       if (fallback) assert.match(messages, /awaiting_fresh_usage/)
       assert.match(messages, /fixture-compaction-summary/)
       stages.push("resume3")
-      choice = tool("T045.3", "proof3.txt")
+      choice = tool("T201.3", "proof3.txt")
     } else if (stages.at(-1) === "resume3") {
       assert.match(messages, /context_recovered/)
       assert.match(messages, fallback ? /manual/ : /threshold/)
-      assert.match(messages, /T045\.4/)
+      assert.match(messages, /T201\.4/)
       stages.push("resume4")
-      choice = tool("T045.4", "proof4.txt")
+      choice = tool("T201.4", "proof4.txt")
     } else if (continuous && stages.at(-1) === "next-unit-visible") {
-      assert.match(messages, /Next eligible task: T045/)
+      assert.match(messages, /Next eligible task: T201/)
       const checkpoint = payload.messages.flatMap(item => Array.isArray(item.content) ?
         item.content.map(c => c.text) : [item.content]).findLast(text =>
         typeof text === "string" && text.includes("A completed verification produced this checkpoint"))
       assert.ok(checkpoint, "continuation must carry a verified checkpoint")
-      assert.match(checkpoint, /"after":"T045\.4".*"next":"T045\.5"/)
+      assert.match(checkpoint, /"after":"T201\.4".*"next":"T201\.5"/)
       stages.push("close-parent")
       choice = { tool_calls: [{ index: 0, id: "close_parent", type: "function",
         function: { name: "edit", arguments: JSON.stringify({ path: "specs/001-fixture/tasks.md",
-          edits: [{ oldText: "- [ ] T045", newText: "- [x] T045" }],
+          edits: [{ oldText: "- [ ] T201", newText: "- [x] T201" }],
         }) } }] }
     } else if (continuous && stages.at(-1) === "close-parent") {
       stages.push("parent-closed")
       choice = { content: "The fixture task is complete." }
     } else {
-      assert.match(messages, /T045\.5/)
+      assert.match(messages, /T201\.5/)
       stages.push("next-unit-visible")
-      choice = { content: "Fixture reached T045.5." }
+      choice = { content: "Fixture reached T201.5." }
     }
     const event = (choices, fields = {}) => res.write("data: " + JSON.stringify({
       id: "chatcmpl-fixture", object: "chat.completion.chunk", created: 1720000000,
@@ -104,21 +104,21 @@ try {
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
   const url = "http://127.0.0.1:" + server.address().port
   const model = { id: "fixture", name: "fixture", reasoning: false, input: ["text"],
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 98304, maxTokens: 32768 }
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 65536, maxTokens: 8192 }
   writeFileSync(join(agent, "models.json"), JSON.stringify({ providers: {
     fixture: { baseUrl: url + "/v1", apiKey: "fixture", api: "openai-completions", models: [model] },
   } }))
   writeFileSync(join(agent, "settings.json"), JSON.stringify({ defaultProvider: "fixture", defaultModel: "fixture",
-    compaction: { enabled: !fallback, reserveTokens: 34816, keepRecentTokens: 300 },
+    compaction: { enabled: !fallback, reserveTokens: 16384, keepRecentTokens: 300 },
   }))
   writeFileSync(join(root, ".specify/spec-slices.json"), '{"limit":1800}')
-  writeFileSync(join(feature, "tasks.md"), "- [ ] T045 [US1] E2E acceptance\n")
-  writeFileSync(join(feature, "task-units.json"), JSON.stringify({ T045: Array.from({ length: 8 }, (_, i) =>
-    ["Scenario " + (i + 1), "Verify browser matrix"]) }))
-  for (let unit of [3, 4]) writeFileSync(join(root, "proof" + unit + ".txt"), "Four browser checks passed\n")
-  const criterion = "- FR-045: The required fixture scenario passes."
+  writeFileSync(join(feature, "tasks.md"), "- [ ] T201 [US1] Export checks\n")
+  writeFileSync(join(feature, "task-units.json"), JSON.stringify({ T201: Array.from({ length: 8 }, (_, i) =>
+    ["Scenario " + (i + 1), "Verify export format"]) }))
+  for (let unit of [3, 4]) writeFileSync(join(root, "proof" + unit + ".txt"), "Export sample ready\n")
+  const criterion = "- FR-001: The required fixture scenario passes."
   writeFileSync(join(feature, "spec.md"), "# Specification\n\n" + criterion + "\n")
-  const report = '<testsuite><testcase classname="Browser" name="required"/></testsuite>'
+  const report = '<testsuite><testcase classname="Export" name="required"/></testsuite>'
   const producer = [
     "import os, sys",
     "from pathlib import Path",
@@ -131,10 +131,10 @@ try {
     const check = { id: "matrix", argv: ["python3", "fixture.py", String(unit)] }
     if (typed) Object.assign(check, {
       inputs: ["fixture.py"],
-      criterion: { id: "FR-045", source: "specs/001-fixture/spec.md", text: criterion },
-      junit: { min_passed: 1, required_cases: ["Browser#required"] },
+      criterion: { id: "FR-001", source: "specs/001-fixture/spec.md", text: criterion },
+      junit: { min_passed: 1, required_cases: ["Export#required"] },
     })
-    return ["T045." + unit, [check]]
+    return ["T201." + unit, [check]]
   }))
   writeFileSync(join(feature, "unit-checks.json"), JSON.stringify(checks))
   const env = { ...process.env, PI_CODING_AGENT_DIR: agent, XDG_STATE_HOME: join(root, "state") }
@@ -180,8 +180,8 @@ try {
     if (modelError) throw modelError
     assert.deepEqual(stages, ["warmup", "pressure", ...(fallback ? ["settle-before-manual-compaction"] : []),
       "resume3", "resume4", "next-unit-visible", ...(continuous ? ["close-parent", "parent-closed"] : [])])
-    if (continuous) assert.match(readFileSync(join(feature, "tasks.md"), "utf8"), /\[x\] T045/)
-    assert.ok(notices.some(notice => notice.includes("awaiting_context_recovery") && notice.includes("63595")))
+    if (continuous) assert.match(readFileSync(join(feature, "tasks.md"), "utf8"), /\[x\] T201/)
+    assert.ok(notices.some(notice => notice.includes("awaiting_context_recovery") && notice.includes("49227")))
     assert.ok(notices.some(notice => notice.includes("context_recovered")))
     assert.equal(readFileSync(join(root, "checks-ran"), "utf8"), "34")
     if (typed) {
@@ -189,16 +189,16 @@ try {
       const receipts = readdirSync(state).flatMap(work =>
         readdirSync(join(state, work)).filter(name => name.startsWith("verify-")).map(name =>
           JSON.parse(readFileSync(join(state, work, name, "result.json"), "utf8"))))
-      const receipt = receipts.find(item => item.unit === "T045.4")
+      const receipt = receipts.find(item => item.unit === "T201.4")
       assert.equal(receipt.schema, "spec-slices/gate-receipt/v1")
       assert.equal(receipt.status, "passed")
       assert.equal(receipt.handoff_evidence, "proof4.txt")
-      const reused = offline("--gate-unit", "T045.4", "--receipt", receipt.receipt_id)
+      const reused = offline("--gate-unit", "T201.4", "--receipt", receipt.receipt_id)
       assert.equal(reused.executed, 0)
       assert.equal(readFileSync(join(root, "checks-ran"), "utf8"), "34")
     }
     const trigger = fallback ? "the idle adapter's request" : "the native threshold"
-    console.log("Real Pi compacted at " + trigger + ", resumed T045.3 and advanced via T045.4 to T045.5.")
+    console.log("Real Pi compacted at " + trigger + ", resumed T201.3 and advanced via T201.4 to T201.5.")
   } finally {
     clearTimeout(timer)
   }

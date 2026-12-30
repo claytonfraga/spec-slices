@@ -1,20 +1,20 @@
 # Adaptive pull comparison
 
-The same synthetic queue is exercised against v0.6.13 (9190afa) and the
-0.6.14 candidate. This measures admission, with no inference throughput claim.
-The four tasks have disjoint paths, two in US34 and two in US23. The portable
+The same synthetic queue ran against v0.6.13, v0.6.14 and the current
+checkout. The current checkout matched the v0.6.14 results below.
+The four tasks have disjoint paths, two in US10 and two in US20. The portable
 host fixture reports a window of 32,768 tokens and 100 tokens in use.
 
 | Scenario | 0.6.13 | 0.6.14 |
 |---|---|---|
 | 0 isolated workers | Rejected value | No grant |
-| 1 | T132 | T132 |
-| 2 | T132, T075 | T132, T068 |
-| 3 | T132, T075 | T132, T068, T075 |
-| 4 or 8 | T132, T075 | T132, T068, T075, T076 |
-| Strict order, 4 | T132 | T132 |
+| 1 | T101 | T101 |
+| 2 | T101, T103 | T101, T102 |
+| 3 | T101, T103 | T101, T102, T103 |
+| 4 or 8 | T101, T103 | T101, T102, T103, T104 |
+| Strict order, 4 | T101 | T101 |
 | Task scopes without a ceiling | Rejected manifest | All four |
-| T068 writes T132's file, project cap 2 | Unsupported scope fields | T132, T075 |
+| T102 writes T101's file, project cap 2 | Unsupported scope fields | T101, T103 |
 
 In the old planner, path discovery merged both write sets, candidate selection
 removed a second story member and admission checked the story a second time.
@@ -29,6 +29,9 @@ From a checkout with the release tags and Python requirements installed, run
 base=$(mktemp -d)
 git archive v0.6.13 | tar -x -C "$base"
 python3 -B experiments/adaptive_pull.py "$base" --baseline
+candidate=$(mktemp -d)
+git archive v0.6.14 | tar -x -C "$candidate"
+python3 -B experiments/adaptive_pull.py "$candidate"
 python3 -B experiments/adaptive_pull.py .
 PYTHONPATH=extension python3 -B -m unittest discover -s extension/tests
 node --test extension/tests/pi.test.mjs
@@ -37,11 +40,10 @@ npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extensio
 
 The last test uses actual Pi processes, local Git worktrees and a loopback
 provider with three simulated slots. Two requests stay in flight while
-T132 finishes. T076 must arrive before the other two finish. No task is
+T101 finishes. T104 must arrive before the other two finish. No task is
 checked off. Other tests exercise simultaneous CLI processes contending
 for one free slot, changed revisions, interrupted writes, lease expiry
-and gate evidence. Claude and Gemini telemetry is simulated. This does
-not benchmark a particular language model, hardware or cloud deployment.
+and gate evidence. The host measurements are simulated.
 
 ## Recovery
 

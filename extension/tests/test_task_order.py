@@ -137,21 +137,21 @@ class Closure(TestCase):
 
 
     def test_explain_external_wait_and_transitive_dependencies_without_acceptance(self):
-        self.tasks.write_text("- [ ] T132 [US34] src/a.py\n- [ ] T068 [US34] src/b.py\n"
-                              "- [ ] T075 [US23] src/c.py\n- [x] T076 [US23] done\n"
-                              "- [ ] T077 [US34] Accept\n- [ ] T078 Publish\n")
-        self.write(mode="pull", blocked={"T132": "waiting for design"},
-                   requires={"T068": ["T132"]},
-                   gates={"T077": {"story": "US34", "release": ["T078"]}})
+        self.tasks.write_text("- [ ] T101 [US10] src/a.py\n- [ ] T102 [US10] src/b.py\n"
+                              "- [ ] T103 [US20] src/c.py\n- [x] T104 [US20] done\n"
+                              "- [ ] T105 [US10] Accept\n- [ ] T106 Publish\n")
+        self.write(mode="pull", blocked={"T101": "waiting for design"},
+                   requires={"T102": ["T101"]},
+                   gates={"T105": {"story": "US10", "release": ["T106"]}})
         before = self.snapshot()
         for option in ("--check-order", "--queue-state"):
             info = json.loads(self.invoke(option))
-            self.assertEqual(info["next"], "T075")
-            self.assertEqual(info["completed"], ["T076"])
-            self.assertIn("design", info["waiting"]["T132"])
-            self.assertIn("T132", info["waiting"]["T068"])
-            self.assertIn("T068", info["waiting"]["T077"])
-            self.assertIn("T077", info["waiting"]["T078"])
+            self.assertEqual(info["next"], "T103")
+            self.assertEqual(info["completed"], ["T104"])
+            self.assertIn("design", info["waiting"]["T101"])
+            self.assertIn("T101", info["waiting"]["T102"])
+            self.assertIn("T102", info["waiting"]["T105"])
+            self.assertIn("T105", info["waiting"]["T106"])
             self.assertEqual(info["evidence"], "not-evaluated")
         self.assertEqual(before, self.snapshot())
 

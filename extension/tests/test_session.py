@@ -94,12 +94,12 @@ class SessionBudget(unittest.TestCase):
         del os.environ["CODEX_THREAD_ID"]
         path = Path.cwd() / "active.json"
         os.environ["SPEC_SLICES_CONTEXT_FILE"] = str(path)
-        path.write_text(json.dumps(dict(model="claude-example", window=32000, used=1300)))
+        path.write_text(json.dumps(dict(model="model-a", window=32000, used=1300)))
         menu = json.loads(self.invoke("--review", "--keep-originals"))
-        self.assertEqual(menu["model"], "claude-example")
-        path.write_text(json.dumps(dict(model="gemini-example", window=64000, used=500)))
+        self.assertEqual(menu["model"], "model-a")
+        path.write_text(json.dumps(dict(model="model-b", window=64000, used=500)))
         budget = json.loads(self.invoke("--budget"))
-        self.assertEqual((budget["model"], budget["used_tokens"]), ("gemini-example", 500))
+        self.assertEqual((budget["model"], budget["used_tokens"]), ("model-b", 500))
         self.invoke("--page", 1, "--review-id", menu["review_id"], reject=True)
         slices.endpoint.assert_not_called()
 
