@@ -61,7 +61,7 @@ jobs:
       - name: Verify continuous work in the real Pi lifecycle
         run: |
           npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-continuity-live.mjs
-          for scenario in --stalled --length --provider-error --abort; do
+          for scenario in --pull --stalled --length --provider-error --abort; do
             npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-continuity-live.mjs "$scenario"
           done
           npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-recovery-live.mjs --fallback --typed --continuous

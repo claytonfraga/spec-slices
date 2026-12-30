@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.13
+
+- Share pull admission between resume, next, offline supervision and batch planning.
+- Respect declared waits, flexible peers, story predecessors and active reservations.
+- Add dependency-based pull order, portable worker capacity and local worker leases.
+- Test concurrent requests, changing policies and continuous Pi work around a blocked task.
+
 ## 0.6.12
 
 - Expose a read-only queue-state command for lifecycle adapters and CI.

@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url"
 
 const baseline = process.env.SPEC_SLICES_BASELINE_ADAPTER
 const adapter = baseline || fileURLToPath(new URL("../pi/spec-slices.ts", import.meta.url))
+const pull = process.argv.includes("--pull")
 const stalled = process.argv.includes("--stalled")
 const limited = process.argv.includes("--length")
 const failed = process.argv.includes("--provider-error")
@@ -28,6 +29,7 @@ const server = createServer(async (req, res) => {
     const payload = JSON.parse(raw)
     const messages = JSON.stringify(payload.messages)
     const stage = stages.length
+    if (pull && stage === 0) assert.match(messages, /First eligible task: T026/)
     const task = stage < 2 ? "T026" : "T027"
     let delta
     if (stage === 1 && (failed || aborted)) {
@@ -67,8 +69,12 @@ let child
 try {
   mkdirSync(agent)
   mkdirSync(feature, { recursive: true })
-  writeFileSync(tasks, "- [ ] T026 Verify reading notifications\n- [ ] T027 Verify notifications list\n")
-  writeFileSync(join(feature, "task-order.json"), '{"version":1,"requires":{"T027":["T026"]}}')
+  const waiting = "- [ ] T025 [US3] Waiting for an external dependency\n"
+  writeFileSync(tasks, (pull ? waiting : "") + "- [ ] T026 Verify reading notifications\n- [ ] T027 Verify notifications list\n")
+  writeFileSync(join(feature, "task-order.json"), JSON.stringify({
+    version: 1, requires: { T027: ["T026"] },
+    ...(pull ? { mode: "pull", blocked: { T025: "External review" } } : {}),
+  }))
   writeFileSync(join(root, "fixture.py"), [
     "import sys",
     "from pathlib import Path",
@@ -116,7 +122,9 @@ try {
     assert.equal(readFileSync(join(root, "checks-ran"), "utf8"),
       taskRemains ? "T026\n" : "T026\nT027\n")
     assert.match(readFileSync(tasks, "utf8"), taskRemains ? /\[ \] T027/ : /\[x\] T027/)
-    console.log(baseline ? "Baseline settled with T027 open." :
+    if (pull) assert.ok(readFileSync(tasks, "utf8").startsWith(waiting))
+    console.log(pull ? "Real Pi pulled T026 and T027 without closing blocked T025." :
+      baseline ? "Baseline settled with T027 open." :
       stalled ? "Real Pi bounded retries and retained T027 open." :
       failed ? "Real Pi reported a provider failure and preserved T027." :
       aborted ? "Real Pi honored the user abort and preserved T027." :

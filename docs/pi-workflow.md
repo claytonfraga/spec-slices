@@ -1,4 +1,4 @@
-# Develop a project with Pi and Spec Slices 0.6.12
+# Develop a project with Pi and Spec Slices 0.6.13
 
 Run `/slice-budget explain` before starting work. Existing projects with `limit` keep fixed mode. To use the percentage defaults, set `"budget":{"mode":"percent"}` in `.specify/spec-slices.json`. See [context budget](https://github.com/claytonfraga/spec-slices/blob/release/0.6/README.md#context-budget).
 
@@ -7,7 +7,7 @@ action and its check within that task. For example, returning a library book
 and issuing a receipt can be two units of one task. The original task still
 owns the acceptance criteria. Pi can implement the changes, run checks and
 update the queue. Spec Slices supplies the current work order and runs checks
-that the project has configured. Version 0.6.12 also applies the bundled
+that the project has configured. Version 0.6.13 also applies the bundled
 requirements policy in Spec Slices prompts, queue commands and their scheduled
 workers, linking observable criteria to sources and revision-relevant
 evidence. It does not alter unrelated Pi conversations. Its installed copy
@@ -34,7 +34,7 @@ pi --list-models
 npm dist-tag ls @claytonfraga/spec-slices
 ```
 
-For a new Pi installation, run `pi install npm:@claytonfraga/spec-slices@0.6.12`.
+For a new Pi installation, run `pi install npm:@claytonfraga/spec-slices@0.6.13`.
 If another adapter is active, keep one copy and restart Pi. With the default
 user-level npm installation, the terminal commands below use this path:
 
@@ -80,6 +80,12 @@ model. Include governing rules and exceptions before deciding whether a
 criterion is satisfied. If a fragment is missing, report which one.
 
 ## One prompt for the whole queue
+
+The adapter uses the [automatic execution order](../README.md#automatic-execution-order).
+A single queue run checks readiness on every turn and resumes one admitted
+task at a time. A flexible group or a declared pull policy permits moving
+past an external wait. No separate order check or scheduling prompt is needed.
+Use `/slice-run` for one capacity-checked batch in a trusted workspace.
 
 Run `/slice-continue` while Pi is idle in a trusted project. To authorize
 the same run with an ordinary message, submit the following sentence by
@@ -210,12 +216,12 @@ usage measurement. On a failed recovery, the adapter reports the reason
 and keeps the pending work available. See the
 [host recovery contract](../README.md#recover-a-context-constrained-resume).
 
-A plain resume starts at the first unit of the first open task. Keep a
+A plain resume starts at the first unit of the selected task. Keep a
 record of the last verified unit, revision, evidence file and remaining
 work. After a restart or compaction, use this message:
 
 ```text
-Read the first open task with Spec Slices. Compare existing evidence with
+Read the selected task with Spec Slices. Compare existing evidence with
 the current sources and unit definitions. Recheck any stale or missing
 evidence. Resume after the last contiguous verified unit, then continue
 the implementation and verification cycle through the remaining queue.
@@ -225,7 +231,7 @@ If the model declines the broad request before using tools, start with a
 diagnostic prompt to identify the specific obstacle:
 
 ```text
-Use Spec Slices to inspect the first open task now. Report the unit ID,
+Use Spec Slices to inspect the selected task now. Report the unit ID,
 its acceptance check and the first concrete operation you can perform.
 If you cannot run that operation, quote the exact error or restriction.
 ```
@@ -242,8 +248,8 @@ If you cannot run that operation, quote the exact error or restriction.
 
 ## Queue conflicts
 
-Version 0.6.12 checks declared closure dependencies before resuming. If a conflict appears, show the user both sources and ask which order or release classification is intended. See the [offline check](https://github.com/claytonfraga/spec-slices/blob/v0.6.12/README.md#check-the-closure-order-offline).
+Version 0.6.13 checks declared closure dependencies before resuming. If a conflict appears, show the user both sources and ask which order or release classification is intended. See the [offline check](https://github.com/claytonfraga/spec-slices/blob/v0.6.13/README.md#check-the-closure-order-offline).
 
 ## TLC projects
 
-Select `--feature .specs/features/NAME` for a TLC queue. Inspect `--task resume` and honor native approvals before executing work. [TLC slicing and limits](https://github.com/claytonfraga/spec-slices/blob/v0.6.12/README.md#slice-tlc-specifications).
+Select `--feature .specs/features/NAME` for a TLC queue. Inspect `--task resume` and honor native approvals before executing work. [TLC slicing and limits](https://github.com/claytonfraga/spec-slices/blob/v0.6.13/README.md#slice-tlc-specifications).

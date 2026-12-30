@@ -89,7 +89,7 @@ function scheduler(t, options = {}) {
       let code = 0
       if (command === "pi") stdout = "--tools --extension --no-extensions --no-approve --no-mcp --no-session"
       if (command === "python3") {
-        assert.deepEqual(args.slice(1), ["--schedule", "--agent-workers", "2"])
+        assert.deepEqual(args.slice(1), ["--pull", "--agent-workers", "2"])
         stdout = JSON.stringify(options.plan ?? plan)
       }
       if (command === "git" && args.includes("HEAD")) stdout = "base"

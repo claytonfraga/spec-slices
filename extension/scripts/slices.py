@@ -256,6 +256,9 @@ def execute():
     parser.add_argument("--explain", action="store_true", help="explain --budget")
     actions.add_argument("--schedule", action="store_true",
                          help="plan a bounded batch of independent stories without launching workers")
+    actions.add_argument("--pull", action="store_true", help="select ready work and optionally reserve one task")
+    actions.add_argument("--release-worker", metavar="ID", help="release a local worker reservation")
+    parser.add_argument("--worker-id", help="unique local worker identity for pull or reserved resume")
     parser.add_argument("--agent-workers", type=int, help="available isolated workers in the calling agent")
     actions.add_argument("--task", help="show a task or one unit, e.g. next, resume, T010 or T010.2")
     actions.add_argument("--check-order", action="store_true", help="check closure dependencies offline")
@@ -265,7 +268,7 @@ def execute():
     actions.add_argument("--verify-unit", metavar="UNIT", help="run configured checks for a task or unit offline")
     actions.add_argument("--gate-unit", metavar="UNIT", help="evaluate an opt-in typed verification gate offline")
     parser.add_argument("--receipt", metavar="ID", help="revalidate a local typed gate receipt without repeating checks")
-    parser.add_argument("--after", metavar="UNIT", help="resume after this verified unit of the first open task")
+    parser.add_argument("--after", metavar="UNIT", help="resume after this verified unit of the selected task")
     parser.add_argument("--evidence", metavar="FILE", help="project-relative evidence file for --after")
     actions.add_argument("--restore", action="store_true", help="restore all indexed Markdown offline")
     parser.add_argument("--keep-originals", action="store_true", help="only build a review, without converting documents")
@@ -289,6 +292,12 @@ def execute():
     parser.add_argument("--retry-context", metavar="ATTEMPT",
                         help="retry a saved --task resume with current context usage")
     args = parser.parse_args()
+    if args.worker_id is not None and not (args.pull or args.task == "resume"):
+        parser.error("--worker-id requires --pull or --task resume")
+    for worker in (args.worker_id, args.release_worker):
+        if worker is not None and not re.fullmatch(r"[a-zA-Z0-9_.-]{1,128}", worker):
+            parser.error("Invalid worker ID")
+    args.schedule = args.schedule or args.pull
     if args.receipt is not None and args.gate_unit is None:
         parser.error("--receipt requires --gate-unit")
     if args.context_session is not None or args.retry_context is not None:
@@ -300,19 +309,28 @@ def execute():
     if args.budget and args.find is not None:
         parser.error("--budget cannot search sources")
     if args.agent_workers is not None and (not args.schedule or args.agent_workers < 1):
-        parser.error("--agent-workers requires --schedule and a positive capacity")
+        parser.error("--agent-workers requires --schedule or --pull and a positive capacity")
     if args.schedule and (args.find is not None or args.limit is not None):
         parser.error("--schedule cannot search or change the page limit")
     if args.after is not None or args.evidence is not None:
         if args.task != "resume" or not args.after or not args.evidence:
             parser.error("Use --task resume --after UNIT --evidence FILE")
-    if args.check_order or args.queue_state or args.task or args.schedule or args.review:
+    if args.check_order or args.queue_state or args.release_worker or args.task or args.schedule or args.review:
         if __package__:
             from . import review
         else:
             import review
         folder = review.scope(args.feature)
         path = folder / "tasks.md" if folder else None
+        if args.release_worker:
+            if __package__:
+                from . import leases
+            else:
+                import leases
+            if not folder:
+                raise ValueError("No feature")
+            print(json.dumps(leases.release(folder, args.release_worker)))
+            return
         if args.queue_state:
             if (any(v is not None for v in (args.find, args.read, args.limit, args.focus, args.review_id))
                     or args.keep_originals):
@@ -403,17 +421,18 @@ def execute():
         resolved = budget.report(args, window, progress) if window else None
         if resolved:
             window = resolved["effective_ctx"]
+        def validate_capacity():
+            if args.refresh and args.refresh() != args.snapshot:
+                raise ValueError("Host context changed. Retry with a fresh measurement")
+
+        isolation = getattr(args, "snapshot", {}).get("isolated_workers") if args.portable else None
         decision = schedule.plan(folder, window, args.used,
                                  resolved["reserve_budget"] if resolved else None,
                                  slots, metrics, hardware, model,
-                                 slice_budget=resolved["slice_budget"] if resolved else 0)
+                                 slice_budget=resolved["slice_budget"] if resolved else 0,
+                                 caller=args.agent_workers or isolation or 1, isolated=isolation,
+                                 worker=args.worker_id, claim=bool(args.worker_id), validate=validate_capacity)
         decision["budget"] = resolved
-        workers = args.agent_workers or 1
-        if decision["workers"] > workers:
-            decision["assignments"] = decision["assignments"][:workers]
-            decision["workers"] = workers
-            decision["mode"] = "serial" if workers == 1 else "parallel"
-            decision["reasons"].append("Limited by caller worker capacity")
         decision["integration_order"] = [row["story"] for row in decision["assignments"]]
         decision.update(model=model, window=window, slots=len(slots), hardware=hardware, metrics=metrics)
         print(json.dumps(decision, ensure_ascii=False))
