@@ -98,3 +98,13 @@ A closure conflict stops indexing. Show the reported queue and prerequisite
 sources and ask the user which order or release classification is intended.
 Never bypass a gate, reorder tasks or mark a checkbox to unblock publication.
 After a correction, rerun the same review.
+
+When generating or reviewing a queue, separate technical start dependencies,
+checks required for each increment and gates for combined acceptance or
+release. Apply mandatory checks, including security, at the earliest required
+phase. Never infer an edge solely from document order, story membership or a
+future combined check. Preserve explicit constraints. In assisted pull,
+declare each start rule in task-order.json under requires. Use [] only for
+confirmed independence. Run --preview-migration to review origins, omissions
+and questionable gates before changing a policy. Leave uncertain edges for
+traceable review.

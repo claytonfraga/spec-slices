@@ -96,6 +96,24 @@ def resume(packet, steps, args, layout):
         packet.update(unit=f"{task}.{completed+1}", action=action, check=check, units=len(steps))
 
 
+def definitions(folder):
+    file = folder/"task-units.json"
+    if file.is_symlink():
+        raise ValueError("Unsafe unit definitions")
+    definitions = json.loads(file.read_bytes()) if file.exists() else {}
+    if not isinstance(definitions, dict):
+        raise ValueError("Expected a mapping from task IDs to units")
+    return definitions
+
+
+def task_steps(folder, task, original, definitions):
+    steps = definitions[task] if task in definitions else scenarios(folder, original)
+    if not isinstance(steps, list) or any(not isinstance(step, list) or len(step) != 2 or
+            any(not isinstance(x, str) or not x.strip() for x in step) for step in steps):
+        raise ValueError("Expected [action, check] pairs")
+    return steps
+
+
 def select(args, api, review):
     folder = review.scope(args.feature)
     if folder is None:
@@ -128,16 +146,7 @@ def select(args, api, review):
         if offset < end and offset + len(part) > start:
             sources.append(str(api.layout.directory(path)/f"{i:03}.md" if parts else path))
         offset += len(part)
-    file = folder/"task-units.json"
-    if file.is_symlink():
-        raise ValueError("Unsafe unit definitions")
-    definitions = json.loads(file.read_bytes()) if file.exists() else {}
-    if not isinstance(definitions, dict):
-        raise ValueError("Expected a mapping from task IDs to units")
-    steps = definitions[task] if task in definitions else scenarios(folder, raw[start:end].decode())
-    if not isinstance(steps, list) or any(not isinstance(step, list) or len(step) != 2 or
-            any(not isinstance(x, str) or not x.strip() for x in step) for step in steps):
-        raise ValueError("Expected [action, check] pairs")
+    steps = task_steps(folder, task, raw[start:end].decode(), definitions(folder))
     packet = dict(task=task, status=status, sources=sources, original=raw[start:end].decode(),
                   requirements_policy={"acceptance_automation": getattr(args, "acceptance_automation", "required"),
                                        "guidance": str(Path(__file__).resolve().parents[1] / "guidance" / "requirements.md")})

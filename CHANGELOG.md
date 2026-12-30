@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.15
+
+- Add opt-in assisted selection to pull queues. Inspect all candidates,
+  choose by full ID and version, then reserve under the existing lock.
+  Keep deterministic selection and legacy order policies.
+- Preview prerequisites, acceptance gates, preserved evidence and potential
+  migration conflicts without writing to the workspace.
+- Check typed receipts for each assisted increment and its dependencies.
+  Retain worker identity across structured resume and context recovery.
+
 ## 0.6.14
 
 - Pull independent tasks in one story and across stories. Preserve the

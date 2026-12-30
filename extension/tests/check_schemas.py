@@ -26,3 +26,7 @@ verify("story-schedule", [policy, dict(policy, max_workers=1), dict(enabled=Fals
 verify("context", [dict(model="remote", window=8192, used=0, isolated_workers=3),
                    dict(available_workers=0, occupied_workers=2, infrastructure_workers=2)],
        [dict(isolated_workers=False), dict(available_workers=-1), dict(unknown=1)])
+assisted = dict(version=1, mode="pull", selection="assisted")
+verify("task-order", [dict(version=1), dict(assisted, requires={"T105": []})],
+       [dict(assisted, mode="strict"), dict(assisted, flexible=[]),
+        dict(assisted, selection="other"), dict(version=1, selection="assisted")])

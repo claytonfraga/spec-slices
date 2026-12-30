@@ -49,6 +49,7 @@ test -s "extension/scripts/schedule.py"
 test -s "extension/scripts/leases.py"
 test -s "extension/story-schedule.schema.json"
 test -s "extension/context.schema.json"
+test -s "extension/task-order.schema.json"
 test -s "extension/scripts/recovery.py"
 
 test -s "extension/scripts/gate.py"

@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
+from tempfile import NamedTemporaryFile
 import xml.etree.ElementTree as ET
 
 if __package__:
@@ -261,3 +263,81 @@ def reuse(root, token, current, commands, receipt=None):
         return dict(receipt, reused=True, executed=0)
     except (OSError, ValueError, KeyError, TypeError):
         return result(unit, "invalid_receipt", reason="unavailable_or_malformed_receipt")
+
+
+def _index(root, unit):
+    # Hash IDs so that differently cased IDs stay distinct on every filesystem.
+    return root / ("latest-" + sha256(unit.encode()).hexdigest() + ".json")
+
+
+def remember(root, unit, token, receipt=None):
+    """Invalidate an earlier pass before launch, including on interruption."""
+    path = _index(root, unit)
+    digest = _digest(receipt) if receipt is not None else None
+    with NamedTemporaryFile(mode="w", dir=root, delete=False) as stream:
+        temporary = Path(stream.name)
+        json.dump({"receipt_id": token, "sha256": digest}, stream)
+    try:
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _digest(receipt):
+    return sha256(json.dumps(receipt, sort_keys=True).encode()).hexdigest()
+
+
+def enroll(root, receipt):
+    """Only an explicit --gate-unit --receipt may enroll a pre-index receipt."""
+    unit, token = receipt["unit"], receipt["receipt_id"]
+    path = _index(root, unit)
+    if path.exists() or path.is_symlink():
+        if latest(root, unit) != receipt:
+            raise ValueError("A later verification supersedes this receipt")
+        return
+
+    # Legacy receipts lack a per-unit index. Require a uniquely latest result,
+    # including failed attempts. Do not write during a migration preview.
+    timestamp = (root / token / "result.json").stat().st_mtime_ns
+    for candidate in root.glob("verify-*"):
+        if candidate.name == token or candidate.is_symlink() or not RECEIPT_ID.fullmatch(candidate.name):
+            continue
+        report = candidate / "result.json"
+        if report.is_file() and report.stat().st_mtime_ns >= timestamp:
+            previous = json.loads(read_bounded(report, MAX_RECEIPT))
+            if not isinstance(previous, dict) or previous.get("unit") == unit:
+                raise ValueError("Cannot establish the latest verification")
+    remember(root, unit, token, receipt)
+
+
+def latest(root, unit):
+    path = _index(root, unit)
+    index = json.loads(read_bounded(path, 512))
+    if not isinstance(index, dict) or not isinstance(index.get("receipt_id"), str):
+        raise ValueError("Invalid verification index")
+    receipt = read_receipt(root, index["receipt_id"], unit)
+    if index.get("sha256") != _digest(receipt):
+        raise ValueError("Interrupted verification or changed receipt")
+    return receipt
+
+
+def corresponding_revision(receipt, head):
+    """A disjoint descendant is acceptable only alongside an exact binding."""
+    base = receipt.get("revision")
+    if "revision" not in receipt:
+        return False
+    if base is None or head is None:
+        # Standalone (non-Git) projects still have the complete content binding.
+        cwd = Path.cwd()
+        return base is head and not any((d / ".git").is_file() or (d / ".git/HEAD").exists()
+                                        for d in (cwd, *cwd.parents))
+    if not isinstance(base, str) or not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", base):
+        return False
+    if head == base:
+        return True
+    try:
+        process = subprocess.run(["git", "merge-base", "--is-ancestor", base, head],
+                                 capture_output=True, timeout=5)
+        return process.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False

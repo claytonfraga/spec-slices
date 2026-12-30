@@ -1,15 +1,17 @@
 """Pull admission control for independent tasks in task order."""
 from graphlib import TopologicalSorter
+from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 
 from markdown_it import MarkdownIt
 
 if __package__:
-    from . import layout, units, task_order, leases
+    from . import layout, units, task_order, leases, verification, recovery
 else:
-    import layout, units, task_order, leases
+    import layout, units, task_order, leases, verification, recovery
 
 
 def _scope(name):
@@ -243,15 +245,16 @@ def _read(path):
 
 def _candidates(folder, raw, records, order, content, definitions, reasons, waiting):
     tasks, labels, descriptions = {}, {}, {}
+    invalid = (order or {}).get("invalid", {})
     for task, status, start, end in records:
         if task in tasks:
             raise ValueError(f"Duplicate task: {task}")
-        tasks[task] = status
+        tasks[task] = " " if task in invalid else status
         description = raw[start:end].decode()
         tags = task_order.story_tags(description.splitlines()[0])
         if len(tags) == 1:
             labels[task] = tags[0]
-        if status == " ":
+        if tasks[task] == " ":
             descriptions[task] = description
     if not tasks:
         raise ValueError("No recognized tasks in " + str(folder / "tasks.md"))
@@ -303,7 +306,8 @@ def _candidates(folder, raw, records, order, content, definitions, reasons, wait
     for task in descriptions:
         if task not in candidates:
             waiting.setdefault(task, "Wait for earlier work in queue order")
-    return candidates, identities, limit, tasks
+    stories = {t: owners.get(t, {}).get("story", labels.get(t)) for t in descriptions}
+    return candidates, identities, limit, tasks, stories
 
 
 def _conflict(item, other, pull, paths):
@@ -325,7 +329,7 @@ def _conflict(item, other, pull, paths):
     return None
 
 
-def _admit(candidates, live, free, order, waiting, exclude, take):
+def _admit(candidates, live, free, order, waiting, exclude, take, choose):
     """Check active reservations first, then build a mutually compatible batch."""
     pull = bool(order and order["mode"] == "pull")
     flexible = bool(order and order["flexible"])
@@ -333,9 +337,16 @@ def _admit(candidates, live, free, order, waiting, exclude, take):
     names = {name for item in candidates.values() for field in ("paths", "reads")
              for name in item.get(field, [])}
     paths = {name: _scope(name) for name in names}
-    eligible, selected = [], []
+    eligible, selected, capacity_waiting = [], [], []
     barrier = None
-    for task, item in candidates.items():
+    # Consider a requested ID first so waits for every alternative reflect
+    # this reservation, even for peers earlier in the deterministic order.
+    tasks = list(candidates)
+    if choose in candidates:
+        tasks.remove(choose)
+        tasks.insert(0, choose)
+    for task in tasks:
+        item = candidates[task]
         if task in live:
             continue
         if barrier:
@@ -359,36 +370,124 @@ def _admit(candidates, live, free, order, waiting, exclude, take):
             eligible.append(task)
             if len(selected) >= free:
                 waiting[task] = "Pull again when worker capacity is available"
-            elif len(selected) < take:
+                capacity_waiting.append(task)
+            elif len(selected) < take and choose in (None, task):
                 selected.append(task)
-    return eligible, selected
+    return eligible, selected, capacity_waiting
+
+
+def _tree(path):
+    """Detect edits inside directory scopes without reading every file's contents."""
+    entries, stack = {}, [path]
+    while stack:
+        with os.scandir(stack.pop()) as children:
+            for child in children:
+                if child.is_dir(follow_symlinks=False):
+                    if child.name in (".git", "node_modules", "target"):
+                        continue
+                    stack.append(child.path)
+                stat = child.stat(follow_symlinks=False)
+                entries[child.path] = (stat.st_mode, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+    return recovery.digest(entries)
+
+
+def _inputs(folder, candidates, order):
+    """Bind declared files, including uncommitted changes, without storing their contents."""
+    checks = verification.plan(folder)
+    paths = {Path(".specify/spec-slices.json"), folder / "task-order.json"}
+    criteria = set()
+    paths.update(Path(p) for p in (order or {}).get("policies", []))
+    for item in candidates.values():
+        paths.update(Path(p) for field in ("paths", "reads") for p in item.get(field, []))
+    for commands in (checks or {}).get("units", {}).values():
+        for command in commands:
+            paths.update(Path(p) for p in command.get("inputs", []))
+            if "criterion" in command:
+                criteria.add(Path(command["criterion"]["source"]))
+    files = {}
+    for path in paths | criteria:
+        layout.safe(path)
+        if path in criteria and path.is_file():
+            files[str(path)] = sha256(layout.read(path)).hexdigest()
+        elif path.is_file():
+            files[str(path)] = recovery._file_hash(path)
+        elif path.is_dir():
+            files[str(path)] = _tree(path)
+        else:
+            files[str(path)] = None
+    return files, checks and checks["sha256"], verification.approved(folder)
+
+
+def _explain(records, raw, stories, order, eligible, live, waiting):
+    """Expose operational reasons separately from untrusted Markdown titles."""
+    details = []
+    ready = set(eligible)
+    for task, _, start, end in records:
+        if task not in stories:
+            continue
+        title = raw[start:end].decode().splitlines()[0].partition(task)[2].lstrip("*: ")
+        title = "".join(c for c in title[:120] if c.isprintable())
+        if task in ready:
+            why = "Prerequisites met and compatible with active reservations"
+            if task in waiting:
+                why += ". For the suggested batch: " + waiting[task]
+        else:
+            why = "Already reserved" if task in live else waiting[task]
+        details.append(dict(task=task, story=stories[task], title=title, eligible=task in ready,
+                            reason=why, dependents=(order or {}).get("dependents", {}).get(task, [])))
+    return details
 
 
 def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
          slots: list, metrics: dict, hardware: dict, model: str, *, slice_budget=1800,
          caller=None, isolated=None, available=None, occupied=None, infrastructure=None,
          local=False, worker=None, claim=False, snapshot=None, validate=None,
-         exclude=(), preview=False) -> dict:
+         exclude=(), preview=False, projected_order=None, inspect=False,
+         choose=None, queue_version=None, reason=None) -> dict:
     """Run order, readiness, isolation, WIP and optional reservation as one operation."""
     if claim and (not worker or preview):
         raise ValueError("A reservation requires a worker and live capacity")
+    if projected_order is not None and (not preview or worker):
+        raise ValueError("Projected orders are for offline migration previews only")
+    if inspect and (claim or worker):
+        raise ValueError("Candidate inspection cannot reserve work")
+    if any(v is not None for v in (choose, queue_version, reason)):
+        if not claim or not choose or not queue_version:
+            raise ValueError("Choose one task with a worker and a fresh queue version")
+        if not isinstance(reason, str) or not reason.strip() or not reason.isprintable() or len(reason) > 240:
+            raise ValueError("Supply a brief public reason (1-240 printable characters)")
     path = folder / "tasks.md"
     if snapshot is None:
         raw = layout.read(path)
         records = list(units.items(raw, MarkdownIt("commonmark").enable("table"), path))
     else:
         raw, records = snapshot
-    order = task_order.check(path, raw, records)
+    order = projected_order if projected_order is not None else task_order.check(path, raw, records)
+    selection = (order or {}).get("selection", "deterministic")
+    if choose and selection != "assisted":
+        raise ValueError("Explicit choice requires assisted pull mode")
     policy, units_file = folder / "story-schedule.json", folder / "task-units.json"
     content, unit_data = _read(policy), _read(units_file)
     definitions = json.loads(unit_data, object_pairs_hook=task_order.unique) if unit_data is not None else {}
     if not isinstance(definitions, dict):
         raise ValueError("Expected a mapping from task IDs to units")
+
+    def derived_units():
+        # Resume can derive work from tagged scenarios without task-units.json.
+        if selection != "assisted":
+            return {}
+        ready = set(order["eligible"])
+        return {task: steps for task, _, start, end in records
+                if task in ready and task not in definitions
+                and (steps := units.scenarios(folder, raw[start:end].decode()))}
+
+    derived = derived_units()
     reasons, waiting = [], {}
-    candidates, identities, limit, states = _candidates(
-        folder, raw, records, order, content, definitions, reasons, waiting)
+    candidates, identities, limit, states, stories = _candidates(
+        folder, raw, records, order, content, definitions | derived, reasons, waiting)
     opened = sum(status == " " for status in states.values())
-    rows = {k: v for k, v in leases.active(folder).items()
+    owners, generation = leases.snapshot(folder)
+    rows = {k: v for k, v in owners.items()
             if states.get(v["task"]) not in ("x", "X", "~")}
     live = [v["task"] for v in rows.values()]
     if worker and not claim and worker not in rows:
@@ -403,7 +502,20 @@ def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
         total, free = _capacity(capacity, used, reserve, slice_budget, model, slots, metrics,
                                 hardware, local, isolated, available, occupied, infrastructure,
                                 caller, limit, len(live), granted, reasons)
-    revision = leases.revision() if rows or claim else None
+    revision = leases.revision() if rows or claim or inspect else None
+    if inspect or choose:
+        # Telemetry changes between turns. Recompute free slots and budget for
+        # every claim instead of binding a prompt's transient token usage.
+        inputs = _inputs(folder, candidates, order)
+        version = recovery.digest([str(folder.resolve()), revision, sha256(raw).hexdigest(),
+                                   order, content and sha256(content).hexdigest(),
+                                   unit_data and sha256(unit_data).hexdigest(), derived, inputs,
+                                   owners, generation, sorted(set(exclude)), caller])
+        if choose and queue_version != version:
+            raise ValueError("Stale queue version. Run --candidates again")
+        if choose and worker in rows:
+            raise ValueError("Worker already reserved a task. Resume or release it first")
+    capacity_waiting = []
     if any(identities.get(row["task"]) != row["identity"] or
            not leases.current(folder, row, candidates[row["task"]], revision) for row in rows.values()):
         issue = "Reserved task changed or became ineligible. Reconcile before releasing."
@@ -412,7 +524,8 @@ def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
         eligible, selected = [], []
     else:
         take = 0 if worker in rows else 1 if claim else free
-        eligible, selected = _admit(candidates, live, free, order, waiting, exclude, take)
+        eligible, selected, capacity_waiting = _admit(
+            candidates, live, free, order, waiting, exclude, take, choose)
         if worker in rows:
             selected = [rows[worker]["task"]]
         if preview and not order:
@@ -422,9 +535,17 @@ def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
     if validate:
         validate()
     if (_read(units_file) != unit_data or _read(policy) != content or layout.read(path) != raw
-            or task_order.check(path, raw, records) != order):
+            or derived != derived_units()
+            or projected_order is None and task_order.check(path, raw, records) != order):
         raise ValueError("Schedule or tasks changed, retry")
+    if (inspect or choose) and (inputs != _inputs(folder, candidates, order)
+                               or leases.snapshot(folder) != (owners, generation)
+                               or leases.revision() != revision):
+        raise ValueError("Queue inputs changed. Run --candidates again")
     first = next(iter(selected), None)
+    if choose and first != choose:
+        why = waiting.get(choose, "Already reserved" if choose in live else "Unknown or closed task")
+        raise ValueError(f"Cannot reserve {choose}: {why}. Run --candidates again")
     status = "ready" if first else "blocked" if opened else "complete"
     reasons.extend(f"{t}: {why[:160]}" for t, why in waiting.items())
     result = dict(mode="parallel" if len(selected) > 1 else "serial", status=status,
@@ -433,13 +554,24 @@ def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
                   active=live, reasons=reasons, selected=selected, waiting=waiting,
                   completed=[t for t, state in states.items() if state.lower() == "x"],
                   capacity=total, available=free)
+    if inspect or selection == "assisted":
+        result.update(selection=selection, capacity_waiting=capacity_waiting)
+    if selection == "assisted":
+        result["origins"] = order.get("origins", {})
+    if inspect:
+        result.update(queue_version=version, revision=revision,
+                      candidates=_explain(records, raw, stories, order, eligible, live, waiting))
     if claim and first:
-        result["reservation"] = leases.reserve(folder, rows, worker, first, identities[first], revision, observation)
+        choice = dict(task=first, worker=worker, revision=revision, reason=reason.strip(),
+                      queue_version=version) if choose else None
+        result["reservation"] = leases.reserve(folder, rows, worker, first, identities[first],
+                                               revision, observation, choice=choice)
         if first not in live:
             live.append(first)
     return result
 
 
-def single(folder, *, snapshot=None, worker=None):
+def single(folder, *, snapshot=None, worker=None, projected_order=None):
     """Preview one item or resume an existing lease without claiming capacity."""
-    return plan(folder, 0, None, None, [], {}, {}, "", preview=True, snapshot=snapshot, worker=worker)
+    return plan(folder, 0, None, None, [], {}, {}, "", preview=True, snapshot=snapshot,
+                worker=worker, projected_order=projected_order)

@@ -2,7 +2,7 @@ schema_version: "1.0"
 extension:
   id: spec-slices
   name: Spec Slices
-  version: "0.6.14"
+  version: "0.6.15"
   description: Evidence-based requirements gates and lossless, model-aware Markdown slices for Spec Kit and TLC
   author: "Clayton Vieira Fraga Filho (https://github.com/claytonfraga)"
 requires:
