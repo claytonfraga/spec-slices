@@ -10,9 +10,9 @@ from tempfile import NamedTemporaryFile, mkdtemp
 from time import monotonic
 
 if __package__:
-    from . import gate, layout, units, profiles
+    from . import gate, layout, units, profiles, recovery, task_order
 else:
-    import gate, layout, units, profiles
+    import gate, layout, units, profiles, recovery, task_order
 
 UNIT = re.compile(r"(?:S[0-9]+|T[0-9]+[A-Za-z]*(?:-[A-Za-z0-9]+)*)(?:\.[1-9][0-9]*)?")
 MAX_SECONDS = 300
@@ -148,27 +148,20 @@ def approve(feature, digest):
         temporary.unlink(missing_ok=True)
 
 
-def snapshot(args, api, review, feature, config, unit, selected, evidence=None):
-    files = {name for step in config["units"][unit] for name in step.get("inputs", [])}
+def _inputs(commands, evidence=None):
+    files = {name for step in commands for name in step.get("inputs", [])}
     if evidence is not None:
         files.add(evidence)
+    return {name: recovery._file_hash(_directory(name)) for name in sorted(files)}
 
+
+def snapshot(args, api, review, feature, config, unit, selected, evidence=None):
     def read():
-        try:
-            revision = subprocess.run(["git", "rev-parse", "--verify", "HEAD"],
-                                      capture_output=True, check=False, timeout=5).stdout.decode().strip()
-        except (OSError, subprocess.TimeoutExpired):
-            revision = None
-        hashes = {}
-        for name in sorted(files):
-            with _directory(name).open("rb") as stream:
-                digest = sha256()
-                for block in iter(lambda: stream.read(1024 * 1024), b""):
-                    digest.update(block)
-                hashes[name] = digest.hexdigest()
+        revision = recovery.revision()
+        hashes = _inputs(config["units"][unit], evidence)
         criterion = gate.bindings(config["units"][unit])
         approval = approved(feature)
-        return revision or None, plan(feature), units.select(args, api, review), hashes, criterion, approval
+        return revision, plan(feature), units.select(args, api, review), hashes, criterion, approval
 
     before = read()
     if before[1:3] != (config, selected) or before[5] != config["sha256"]:
@@ -180,6 +173,8 @@ def run(config, unit, feature, before, snapshot, *, handoff=None):
     folder = Path(mkdtemp(prefix="verify-", dir=state_directory(feature, create=True)))
     commands = config["units"][unit]
     strict = gate.typed(commands)
+    if strict:
+        gate.remember(folder.parent, unit, folder.name)
     steps = []
     status = "passed"
     # Pi can send SIGTERM when a verification is cancelled.
@@ -236,6 +231,8 @@ def run(config, unit, feature, before, snapshot, *, handoff=None):
         temporary.replace(folder / "result.json")
     finally:
         temporary.unlink(missing_ok=True)
+    if strict:
+        gate.remember(folder.parent, unit, folder.name, result)
     return result
 
 
@@ -287,6 +284,13 @@ def _gate(args, api, review):
                 unchanged = False
             if not unchanged:
                 return gate.result(key, "stale", reason="changed_during_receipt_check")
+            if task_order.policies(feature)[1].get("selection") == "assisted":
+                if not gate.corresponding_revision(receipt, before[0]):
+                    return gate.result(key, "stale", reason="wrong_revision")
+                try:
+                    gate.enroll(root, receipt)
+                except (OSError, ValueError, TypeError):
+                    return gate.result(key, "stale", reason="superseded_or_changed_receipt")
             outcome["current_revision"] = before[0]
         return outcome
     return run(config, key, feature, before, read)
@@ -328,6 +332,8 @@ def automatic(args, api, review, selected, *, reused=False, receipt_id=None):
     feature = selected[0]
     config = plan(feature)
     previous = approved(feature)
+    if task_order.policies(feature)[1].get("selection") == "assisted":
+        return _handoff(args, selected, config, receipt_id if reused else None)
     if config is None:
         if previous is not None:
             raise ValueError("The approved verification plan is missing")
@@ -348,3 +354,69 @@ def automatic(args, api, review, selected, *, reused=False, receipt_id=None):
         return gate.reuse(state_directory(feature, create=False), receipt_id,
                           gate.bound_state(key, before), commands)
     return run(config, key, feature, before, read, handoff=args.evidence)
+
+
+def _receipts(selected, config, head, *, through=None):
+    """Recheck the whole task or a prefix using the same bindings as --gate-unit."""
+    feature, _, task, steps = selected
+    key = task["task"]
+    if not config or config["sha256"] != approved(feature):
+        raise ValueError("Missing or unapproved verification plan")
+    root = state_directory(feature, create=False)
+    keys = [f"{key}.{i+1}" for i in range(len(steps))] or [key]
+    for unit in keys:
+        commands = config["units"].get(unit, [])
+        if not gate.typed(commands):
+            raise ValueError(f"Missing typed checks for {unit}")
+        try:
+            receipt = gate.latest(root, unit)
+        except FileNotFoundError as error:
+            raise ValueError(f"Missing verification receipt for {unit}") from error
+        if not gate.corresponding_revision(receipt, head):
+            raise ValueError(f"Wrong verification revision for {unit}")
+        inputs = _inputs(commands, receipt.get("handoff_evidence"))
+        snapshot = head, config, selected, inputs, gate.bindings(commands), config["sha256"]
+        binding = gate.bound_state(unit, snapshot)
+        result = gate.reuse(root, receipt["receipt_id"], binding, commands, receipt)
+        if result["status"] != "passed":
+            raise ValueError(f"Invalid verification receipt for {unit}: {result['reason']}")
+        yield receipt
+        if unit == through:
+            break
+
+
+def completions(folder, raw, records):
+    """A checkbox alone cannot satisfy a prerequisite in an assisted queue."""
+    checked = [(task, start, end) for task, status, start, end in records if status.lower() == "x"]
+    verified, invalid = {}, {}
+    if not checked:
+        return verified, invalid
+    config, definitions, head = plan(folder), units.definitions(folder), recovery.revision()
+    for task, start, end in checked:
+        original = raw[start:end].decode()
+        try:
+            steps = units.task_steps(folder, task, original, definitions)
+            selected = folder, raw, dict(task=task, original=original), steps
+            verified[task] = [r["receipt_id"] for r in _receipts(selected, config, head)]
+        except (OSError, ValueError, TypeError) as error:
+            invalid[task] = f"Verify evidence for {task}: {error}"
+    return verified, invalid
+
+
+def _handoff(args, selected, config, expected):
+    """Accept only the supplied unit's current private receipt, never an assertion of success."""
+    head = recovery.revision()
+    try:
+        proof = json.loads(gate.read_bounded(_directory(args.evidence), gate.MAX_RECEIPT),
+                           object_pairs_hook=task_order.unique)
+        for receipt in _receipts(selected, config, head, through=args.after):
+            if receipt["unit"] == args.after:
+                token = receipt["receipt_id"]
+                reused = dict(receipt, reused=True, executed=0, current_revision=head)
+                if (expected is not None and expected != token or
+                        proof not in ({"receipt_id": token}, receipt, reused)):
+                    break
+                return reused
+    except (OSError, ValueError, TypeError) as error:
+        return gate.result(args.after, "incomplete", reason="invalid_evidence", detail=str(error))
+    return gate.result(args.after, "stale", reason="wrong_handoff_receipt")

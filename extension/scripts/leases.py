@@ -65,38 +65,61 @@ def _unique(pairs):
     return result
 
 
-def active(folder):
-    """Filter expired leases in memory. Previews never write or create state."""
+def _valid_choice(choice, worker, task):
+    return (isinstance(choice, dict) and
+            choice.keys() == {"worker", "task", "revision", "reason", "queue_version"} and
+            choice["worker"] == worker and choice["task"] == task and
+            isinstance(choice["reason"], str) and choice["reason"].isprintable() and
+            1 <= len(choice["reason"]) <= 240 and
+            isinstance(choice["queue_version"], str) and
+            re.fullmatch(r"[a-f0-9]{64}", choice["queue_version"]) and
+            (choice["revision"] is None or isinstance(choice["revision"], str) and
+             re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", choice["revision"])))
+
+
+def _load(folder):
     path = verification.state_directory(folder, create=False) / "workers.json"
     if path.is_symlink() or path.exists() and not path.is_file():
         raise ValueError("Unsafe reservation file")
     if not path.exists():
-        return {}
-    rows = json.loads(path.read_bytes(), object_pairs_hook=_unique)
+        return {}, None
+    with path.open("rb") as stream:
+        rows = json.load(stream, object_pairs_hook=_unique)
+        stat = os.fstat(stream.fileno())
+    # Even a claim followed by a release returning to {} invalidates a query.
+    generation = (stat.st_ino, stat.st_mtime_ns)
     if not isinstance(rows, dict) or any(
             not isinstance(row, dict) or type(row.get("expires")) is not int or
             not isinstance(row.get("task"), str) or not isinstance(row.get("identity"), str) or
             row.get("revision") is not None and (
                 not isinstance(row["revision"], str) or
-                not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", row["revision"]))
-            for row in rows.values()):
+                not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", row["revision"])) or
+            "choice" in row and not _valid_choice(row["choice"], worker, row["task"])
+            for worker, row in rows.items()):
         raise ValueError("Invalid reservation data")
+    return rows, generation
+
+
+def snapshot(folder):
+    """Filter expired leases in memory. Previews never write or create state."""
+    rows, generation = _load(folder)
     now = time.time()
     live = {key: row for key, row in rows.items() if row["expires"] > now}
     if len({row["task"] for row in live.values()}) != len(live):
         raise ValueError("Multiple workers reserved the same task")
-    return live
+    return live, generation
 
 
-def save(folder, rows):
-    if os.name != "posix":
-        raise ValueError("Reservations require workspace locking on this platform")
-    path = verification.state_directory(folder, create=True) / "workers.json"
+def active(folder):
+    return snapshot(folder)[0]
+
+
+def _write(path, data):
     stream = NamedTemporaryFile(dir=path.parent, delete=False)
     temporary = Path(stream.name)
     try:
         with stream:
-            stream.write(json.dumps(rows).encode())
+            stream.write(json.dumps(data).encode())
             stream.flush()
             os.fsync(stream.fileno())
         temporary.replace(path)
@@ -104,15 +127,29 @@ def save(folder, rows):
         temporary.unlink(missing_ok=True)
 
 
+def save(folder, rows):
+    if os.name != "posix":
+        raise ValueError("Reservations require workspace locking on this platform")
+    root = verification.state_directory(folder, create=True)
+    # A choice is committed atomically with its lease. Archive it before pruning
+    # a released, completed or expired owner. Retries use the same filename.
+    previous, _ = _load(folder)
+    for worker, old in previous.items():
+        choice = old.get("choice")
+        if choice and rows.get(worker, {}).get("choice") != choice:
+            _write(root / f"choice-{choice['queue_version']}.json", choice)
+    _write(root / "workers.json", rows)
+
+
 def release(folder, worker):
-    rows = active(folder)
+    rows, _ = snapshot(folder)
     old = rows.pop(worker, None)
     if old:
         save(folder, rows)
     return dict(released=old["task"] if old else None)
 
 
-def reserve(folder, rows, worker, task, digest, head=None, observation=None):
+def reserve(folder, rows, worker, task, digest, head=None, observation=None, *, choice=None):
     if any(row["task"] == task and owner != worker for owner, row in rows.items()):
         raise ValueError("Task already reserved")
     previous = rows.get(worker)
@@ -129,9 +166,15 @@ def reserve(folder, rows, worker, task, digest, head=None, observation=None):
     # Renewal does not consume another free slot in a later observation.
     if previous:
         observation = previous.get("observation")
+        choice = previous.get("choice")
+    if choice:
+        row["choice"] = choice
     if observation is not None:
         row["observation"] = observation
     if checks:
         row["checks_sha256"] = checks
     save(folder, {**rows, worker: row})
-    return dict(worker=worker, expires=expires)
+    result = dict(worker=worker, expires=expires)
+    if choice:
+        result["choice"] = choice
+    return result

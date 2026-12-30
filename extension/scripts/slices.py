@@ -288,7 +288,8 @@ def schedule_queue(args, folder, progress):
         caller=args.agent_workers, local=local, isolated=isolated,
         available=telemetry.get("available_workers"), occupied=telemetry.get("occupied_workers"),
         infrastructure=telemetry.get("infrastructure_workers"), exclude=args.exclude_task,
-        worker=args.worker_id, claim=bool(args.worker_id), validate=validate_capacity)
+        worker=args.worker_id, claim=bool(args.worker_id), validate=validate_capacity,
+        inspect=args.candidates, choose=args.choose, queue_version=args.queue_version, reason=args.reason)
     if issue:
         decision["reasons"].append(issue)
     decision["integration_order"] = [row["story"] for row in decision["assignments"]]
@@ -329,6 +330,10 @@ def execute():
     actions.add_argument("--schedule", action="store_true",
                          help="plan independent tasks without launching workers")
     actions.add_argument("--pull", action="store_true", help="select ready work and optionally reserve one task")
+    actions.add_argument("--candidates", action="store_true", help="inspect all open tasks and queue version without reserving")
+    parser.add_argument("--choose", metavar="TASK", help="reserve this eligible ID in assisted pull mode")
+    parser.add_argument("--queue-version", help="queue version returned by --candidates")
+    parser.add_argument("--reason", help="brief public justification for --choose (1-240 printable characters)")
     actions.add_argument("--release-worker", metavar="ID", help="release a local worker reservation")
     parser.add_argument("--worker-id", help="unique local worker identity for pull or reserved resume")
     parser.add_argument("--agent-workers", type=int, help="optional total worker ceiling, including zero")
@@ -338,6 +343,7 @@ def execute():
                         help="skip this task for this pull only (repeatable)")
     actions.add_argument("--task", help="show a task or one unit, e.g. next, resume, T010 or T010.2")
     actions.add_argument("--check-order", action="store_true", help="check closure dependencies offline")
+    actions.add_argument("--preview-migration", action="store_true", help="simulate assisted pull without changing the queue")
     actions.add_argument("--queue-state", action="store_true", help="read queue state without context or verification")
     actions.add_argument("--check-plan", action="store_true", help="inspect the unit verification plan offline")
     actions.add_argument("--approve-checks", metavar="SHA256", help="approve the inspected verification plan locally")
@@ -373,7 +379,10 @@ def execute():
     for worker in (args.worker_id, args.release_worker):
         if worker is not None and not re.fullmatch(r"[a-zA-Z0-9_.-]{1,128}", worker):
             parser.error("Invalid worker ID")
-    args.schedule = args.schedule or args.pull
+    choice = (args.choose, args.queue_version, args.reason)
+    if any(v is not None for v in choice) and not (args.pull and args.worker_id and all(choice)):
+        parser.error("Use --pull --worker-id ID --choose TASK --queue-version DIGEST --reason TEXT")
+    args.schedule = args.schedule or args.pull or args.candidates
     if args.receipt is not None and args.gate_unit is None:
         parser.error("--receipt requires --gate-unit")
     if args.context_session is not None or args.retry_context is not None:
@@ -393,7 +402,8 @@ def execute():
     if args.after is not None or args.evidence is not None:
         if args.task != "resume" or not args.after or not args.evidence:
             parser.error("Use --task resume --after UNIT --evidence FILE")
-    if args.check_order or args.queue_state or args.release_worker or args.task or args.schedule or args.review:
+    if (args.check_order or args.queue_state or args.preview_migration or args.release_worker
+            or args.task or args.schedule or args.review):
         if __package__:
             from . import review
         else:
@@ -409,13 +419,15 @@ def execute():
                 raise ValueError("No feature")
             print(json.dumps(leases.release(folder, args.release_worker)))
             return
-        if args.queue_state:
+        if args.queue_state or args.preview_migration:
             if (any(v is not None for v in (args.find, args.read, args.limit, args.focus, args.review_id))
                     or args.keep_originals):
-                parser.error("--queue-state only selects a feature")
+                action = "--queue-state" if args.queue_state else "--preview-migration"
+                parser.error(f"{action} only selects a feature")
             if not path or not path.is_file():
                 raise ValueError("No feature tasks.md")
-            print(json.dumps(task_order.queue_state(path)))
+            operation = task_order.preview_migration if args.preview_migration else task_order.queue_state
+            print(json.dumps(operation(path)))
             return
         if args.check_order:
             if (args.find is not None or args.read is not None or args.limit is not None
@@ -424,8 +436,9 @@ def execute():
             if not path or not path.is_file():
                 raise ValueError("No feature tasks.md")
             result = task_order.check(path)
+            evidence = "receipts" if (result or {}).get("selection") == "assisted" else "not-evaluated"
             print(json.dumps(dict(status="consistent" if result else "no-policy",
-                                  evidence="not-evaluated", **(result or {}))))
+                                  evidence=evidence, **(result or {}))))
             return
         if path and path.is_file():
             task_order.check(path)

@@ -478,7 +478,7 @@ function queueHost(t) {
     registerTool(tool) { hooks[tool.name] = tool.execute },
     async sendUserMessage(prompt) { prompts.push(prompt) },
     async exec(command, args) {
-      if (args.includes("--task")) return host.resumeResult
+      if (args.includes("--task")) { host.resumeArgs = args; return host.resumeResult }
       if (host.barrier) await host.barrier
       calls.push([command, args.at(-1)])
       return host.error ? { code: 1, stdout: "", stderr: host.error } :
@@ -580,4 +580,22 @@ test("no automatic continuation is armed for ordinary requests, pending user inp
   host.state = { ...host.state, status: "complete", next: null, open: 0 }
   assert.match((await host.start()).systemPrompt, /queue state.*complete/)
   assert.equal(await host.settle(), undefined)
+})
+
+test("assisted queues present allowed alternatives and preserve the reservation on resume", async t => {
+  const host = queueHost(t)
+  host.state.selection = "assisted"
+  const hint = (await host.start()).systemPrompt
+  assert.match(hint, /--candidates/)
+  assert.match(hint, /--queue-version/)
+  assert.doesNotMatch(hint, /First eligible task:/)
+  host.resumeResult = {code: 0, stderr: "", stdout: '{"task":"T027"}'}
+  await host.hooks.spec_slices_resume("call", {worker_id:"owned"}, undefined, undefined, host.ctx)
+  assert.deepEqual(host.resumeArgs.slice(-2), ["--worker-id","owned"])
+  host.state.next = "T028"
+  const next = (await host.settle()).entries.at(-1).content
+  assert.match(next, /--candidates/)
+  assert.doesNotMatch(next, /Next eligible task:/)
+  await assert.rejects(host.hooks.spec_slices_resume("call", {worker_id:"--bogus=value"},
+    undefined, undefined, host.ctx), /worker/)
 })
