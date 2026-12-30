@@ -34,6 +34,14 @@ adapter.default({
 });
 assert.deepEqual(commands, new Set(["slice-assess", "slice-budget", "slice-verify"]));
 assert.deepEqual(tools, new Set(["spec_slices_assess"]));
+const guide = readFileSync("docs/reference.md", "utf8");
+for (const cmd of commands) assert(readme.includes("/" + cmd));
+assert(!readme.includes("/speckit.") && !readme.includes("--task resume"));
+assert(readme.includes("local inference") && readme.includes("context window"));
+for (const mention of readme.matchAll(/\b0\.\d+\.\d+\b/g)) assert.equal(mention[0], manifest.version);
+const anchors = Array.from(guide.matchAll(/^#+ (.*)$/gm), m => m[1].toLowerCase().replaceAll(" ", "-"));
+for (const link of readme.matchAll(/reference\.md#([a-z-]+)/g)) assert(anchors.includes(link[1]), link[1]);
+assert(readme.includes("/blob/v" + manifest.version + "/docs/reference.md"));
 const response = hooks.get("before_agent_start")({
   messageType: "user",
   prompt: "Explain Spec Slices",

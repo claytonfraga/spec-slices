@@ -10,9 +10,9 @@ unzip -q "$archive" -d "$build/extension"
 cp package.json LICENSE CHANGELOG.md CITATION.cff "$build/"
 # Package galleries render the README outside the repository.
 base="https://github.com/claytonfraga/spec-slices/blob/v$version"
-sed -e "s|(docs/pi-workflow.md|($base/docs/pi-workflow.md|g" \
+sed -e "s|(docs/|($base/docs/|g" \
     -e "s|(\.github/workflows/release.yml)|($base/.github/workflows/release.yml)|g" \
     README.md > "$build/README.md"
 mkdir "$build/docs"
-cp docs/pi-workflow.md "$build/docs/"
+cp docs/pi-workflow.md docs/reference.md "$build/docs/"
 npm pack "$build" --ignore-scripts --pack-destination dist

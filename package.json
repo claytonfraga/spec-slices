@@ -1,6 +1,6 @@
 {
   "name": "@claytonfraga/spec-slices",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Check whether a specification fits the context of a local or hosted LLM. Read lossless Markdown slices for Spec Kit and TLC when needed.",
   "license": "MIT",
   "repository": {
@@ -18,6 +18,7 @@
     "extension/scripts/vendor",
     "extension/guidance/",
     "docs/pi-workflow.md",
+    "docs/reference.md",
     "CHANGELOG.md",
     "CITATION.cff"
   ],

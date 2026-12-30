@@ -2,7 +2,7 @@ schema_version: "1.0"
 extension:
   id: spec-slices
   name: Spec Slices
-  version: "0.9.0"
+  version: "0.9.1"
   description: Check whether a specification fits the context of a local or hosted LLM. Read lossless Markdown slices for Spec Kit and TLC when needed.
   author: "Clayton Vieira Fraga Filho (https://github.com/claytonfraga)"
 requires:

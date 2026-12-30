@@ -1,4 +1,4 @@
-# Use Spec Slices 0.9.0 in Pi
+# Use Spec Slices 0.9.1 in Pi
 
 Spec Slices checks how much of a software specification fits in the current
 model session. On machines with limited memory or processing capacity,
@@ -8,7 +8,7 @@ If the text fits, use it directly. Otherwise, the model can read linked
 passages as needed. The same assessment applies to hosted models.
 
 Start Pi at the project root with Python 3.10+ available as `python3`.
-Install the Pi package with `pi install npm:@claytonfraga/spec-slices@0.9.0`
+Install the Pi package with `pi install npm:@claytonfraga/spec-slices@0.9.1`
 and restart Pi. Keep one copy of the adapter active. Select your model
 and use these commands in a trusted project.
 
