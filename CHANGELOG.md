@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.13
 
 - Share pull admission between resume, next, offline supervision and batch planning.
 - Respect declared waits, flexible peers, story predecessors and active reservations.
