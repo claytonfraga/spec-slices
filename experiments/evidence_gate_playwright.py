@@ -8,7 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 CONFIG = """module.exports = {
-  projects: [{ name: "chromium-light" }, { name: "firefox-dark" }],
+  projects: [{ name: "format-a" }, { name: "format-b" }],
   testMatch: "matrix.spec.cjs",
   workers: 1,
   retries: 0,
@@ -39,19 +39,19 @@ def main():
         (root / "node_modules").symlink_to(modules, target_is_directory=True)
         (root / "playwright.config.cjs").write_text(CONFIG)
         (root / "matrix.spec.cjs").write_text(TEST)
-        criterion = "- FR-045: Both configured projects complete the scenario."
+        criterion = "- FR-001: Both configured projects complete the scenario."
         (feature / "spec.md").write_text(criterion + "\n")
-        (feature / "tasks.md").write_text("- [ ] T045 Verify matrix\n")
-        (feature / "task-units.json").write_text('{"T045":[["Run matrix","Inspect cases"]]}\n')
+        (feature / "tasks.md").write_text("- [ ] T201 Verify matrix\n")
+        (feature / "task-units.json").write_text('{"T201":[["Run matrix","Inspect cases"]]}\n')
         ids = [f"matrix.spec.cjs#[{project}] matrix acceptance"
-               for project in ("chromium-light", "firefox-dark")]
+               for project in ("format-a", "format-b")]
         command = {
             "id": "matrix", "argv": ["node", str(runner), "test"],
             "inputs": ["playwright.config.cjs", "matrix.spec.cjs"],
-            "criterion": {"id": "FR-045", "source": "specs/001-gate/spec.md", "text": criterion},
+            "criterion": {"id": "FR-001", "source": "specs/001-gate/spec.md", "text": criterion},
             "junit": {"min_passed": 2, "required_cases": ids}, "timeout": 15,
         }
-        (feature / "unit-checks.json").write_text(json.dumps({"T045.1": [command]}))
+        (feature / "unit-checks.json").write_text(json.dumps({"T201.1": [command]}))
         env = dict(os.environ, XDG_STATE_HOME=str(root / "state"))
 
         def check(*flags):
@@ -60,9 +60,9 @@ def main():
             return json.loads(run.stdout)
 
         check("--approve-checks", check("--check-plan")["sha256"])
-        receipt = check("--gate-unit", "T045.1")
+        receipt = check("--gate-unit", "T201.1")
         assert receipt["checks"][0]["evidence"]["required"] == {key: "passed" for key in ids}
-        assert check("--gate-unit", "T045.1", "--receipt", receipt["receipt_id"])["executed"] == 0
+        assert check("--gate-unit", "T201.1", "--receipt", receipt["receipt_id"])["executed"] == 0
         print("Real Playwright JUnit passed both project-specific case assertions and receipt reuse.")
 
 

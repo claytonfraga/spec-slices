@@ -10,7 +10,7 @@ from scripts import leases, schedule
 
 
 class AdaptiveSchedule(unittest.TestCase):
-    ids = ["T132", "T068", "T075", "T076"]
+    ids = ["T101", "T102", "T103", "T104"]
 
     def setUp(self):
         workspace = tempfile.TemporaryDirectory()
@@ -23,14 +23,14 @@ class AdaptiveSchedule(unittest.TestCase):
         self.folder = Path("specs/001-demo")
         self.folder.mkdir(parents=True)
         self.tasks = self.folder / "tasks.md"
-        self.tasks.write_text("- [ ] T132 [US34] src/one.py\n- [ ] T068 [US34] src/two.py\n"
-                              "- [ ] T075 [US23] src/three.py\n- [ ] T076 [US4] src/four.py\n")
+        self.tasks.write_text("- [ ] T101 [US10] src/one.py\n- [ ] T102 [US10] src/two.py\n"
+                              "- [ ] T103 [US20] src/three.py\n- [ ] T104 [US4] src/four.py\n")
         self.policy = self.folder / "story-schedule.json"
         self.rows = [
-            dict(story="US34", tasks=self.ids[:2], depends_on=[], paths=["src/"],
-                 task_scopes={"T132": {"paths": ["src/one.py"]}, "T068": {"paths": ["src/two.py"]}}),
-            dict(story="US23", tasks=["T075"], depends_on=[], paths=["src/three.py"]),
-            dict(story="US4", tasks=["T076"], depends_on=[], paths=["src/four.py"]),
+            dict(story="US10", tasks=self.ids[:2], depends_on=[], paths=["src/"],
+                 task_scopes={"T101": {"paths": ["src/one.py"]}, "T102": {"paths": ["src/two.py"]}}),
+            dict(story="US20", tasks=["T103"], depends_on=[], paths=["src/three.py"]),
+            dict(story="US4", tasks=["T104"], depends_on=[], paths=["src/four.py"]),
         ]
         self.scopes = self.rows[0]["task_scopes"]
         self.order(mode="pull")
@@ -46,14 +46,14 @@ class AdaptiveSchedule(unittest.TestCase):
                       hardware={}, model="simulated", isolated=3)
         return schedule.plan(self.folder, **(inputs | options))
 
-    def test_original_ids_with_and_without_a_manifest(self):
+    def test_sibling_tasks_with_and_without_a_manifest(self):
         for manifest in (False, True):
             if manifest:
                 self.configure()
             with self.subTest(manifest=manifest):
                 assignments = self.plan()["assignments"]
                 self.assertEqual([(a["story"], a["task"]) for a in assignments],
-                                 [("US34", "T132"), ("US34", "T068"), ("US23", "T075")])
+                                 [("US10", "T101"), ("US10", "T102"), ("US20", "T103")])
                 self.assertEqual(assignments[0]["paths"], ["src/one.py"])
 
     def test_capacity_and_explicit_limits(self):
@@ -73,10 +73,10 @@ class AdaptiveSchedule(unittest.TestCase):
     def test_project_ceiling_counts_only_project_leases(self):
         self.configure(max_workers=2)
         host = dict(isolated=4, occupied=3, available=1)
-        self.assertEqual(self.plan(**host, worker="one", claim=True)["next"], "T132")
+        self.assertEqual(self.plan(**host, worker="one", claim=True)["next"], "T101")
         self.assertEqual(self.plan(**host)["workers"], 0)
         host.update(occupied=2, available=2)
-        self.assertEqual(self.plan(**host)["selected"], ["T068"])
+        self.assertEqual(self.plan(**host)["selected"], ["T102"])
         self.plan(**host, worker="two", claim=True)
         self.assertEqual(self.plan(isolated=8)["workers"], 0)
 
@@ -90,7 +90,7 @@ class AdaptiveSchedule(unittest.TestCase):
                 self.assertEqual(result["status"], "blocked")
                 self.assertEqual(result["workers"], 0)
                 self.assertTrue(result["reasons"])
-        self.assertEqual(schedule.single(self.folder)["next"], "T132")
+        self.assertEqual(schedule.single(self.folder)["next"], "T101")
         self.assertFalse(Path("state").exists())
 
     def test_reads_and_ancestor_conflicts(self):
@@ -101,62 +101,62 @@ class AdaptiveSchedule(unittest.TestCase):
         for scope in (dict(paths=["SRC/one.py"]), dict(paths=["src/"]),
                       dict(reads=["src/one.py"]), dict(paths=["common/config"])):
             with self.subTest(scope=scope):
-                self.scopes["T068"] = dict(paths=["src/two.py"]) | scope
+                self.scopes["T102"] = dict(paths=["src/two.py"]) | scope
                 self.configure()
                 result = self.plan()
-                self.assertEqual(result["selected"], ["T132", "T075", "T076"])
-                self.assertIn("T132", result["waiting"]["T068"])
+                self.assertEqual(result["selected"], ["T101", "T103", "T104"])
+                self.assertIn("T101", result["waiting"]["T102"])
 
     def test_resources_priority_exclusive_and_inheritance(self):
         for resource in ("migration:db", "artifact:package", "env:qa"):
             self.rows[0].update(resources=[resource])
-            self.scopes["T068"].update(priority=9, resources=["another"])
+            self.scopes["T102"].update(priority=9, resources=["another"])
             self.configure()
             result = self.plan()
-            self.assertEqual(result["selected"], ["T068", "T075", "T076"])
-            self.assertIn(resource, result["waiting"]["T132"])
-        self.scopes["T068"]["exclusive"] = True
+            self.assertEqual(result["selected"], ["T102", "T103", "T104"])
+            self.assertIn(resource, result["waiting"]["T101"])
+        self.scopes["T102"]["exclusive"] = True
         self.configure()
-        self.assertEqual(self.plan()["selected"], ["T068"])
+        self.assertEqual(self.plan()["selected"], ["T102"])
         self.rows[0].pop("resources")
-        self.scopes["T068"] = {}
+        self.scopes["T102"] = {}
         self.configure()
-        self.assertEqual(self.plan()["selected"], ["T132", "T075", "T076"])
-        self.scopes["T068"] = {"paths": []}
+        self.assertEqual(self.plan()["selected"], ["T101", "T103", "T104"])
+        self.scopes["T102"] = {"paths": []}
         self.configure()
-        self.assertEqual(self.plan()["selected"], ["T132", "T075", "T076"])
+        self.assertEqual(self.plan()["selected"], ["T101", "T103", "T104"])
 
     def test_order_waits_and_completion(self):
         self.configure()
-        self.order(mode="pull", requires={"T068": ["T132"], "T076": ["T068"]},
-                   blocked={"T132": "Awaiting review"})
+        self.order(mode="pull", requires={"T102": ["T101"], "T104": ["T102"]},
+                   blocked={"T101": "Awaiting review"})
         result = self.plan()
-        self.assertEqual(result["selected"], ["T075"])
-        self.assertEqual(set(result["waiting"]), {"T132", "T068", "T076"})
-        self.tasks.write_text(self.tasks.read_text().replace("[ ] T132", "[x] T132"))
+        self.assertEqual(result["selected"], ["T103"])
+        self.assertEqual(set(result["waiting"]), {"T101", "T102", "T104"})
+        self.tasks.write_text(self.tasks.read_text().replace("[ ] T101", "[x] T101"))
         result = self.plan()
-        self.assertEqual(result["completed"], ["T132"])
-        self.assertEqual(result["selected"], ["T068", "T075"])
-        self.assertIn("T076", result["waiting"])
+        self.assertEqual(result["completed"], ["T101"])
+        self.assertEqual(result["selected"], ["T102", "T103"])
+        self.assertIn("T104", result["waiting"])
 
     def test_strict_and_flexible_do_not_gain_intra_story_parallelism(self):
         self.configure()
         self.order()
-        self.assertEqual(self.plan()["selected"], ["T132"])
+        self.assertEqual(self.plan()["selected"], ["T101"])
         self.order(flexible=[self.ids])
-        self.assertEqual(self.plan()["selected"], ["T132", "T075", "T076"])
+        self.assertEqual(self.plan()["selected"], ["T101", "T103", "T104"])
 
     def test_free_slots_and_occupancy_are_not_debited_twice(self):
         self.configure()
-        self.assertEqual(self.plan(worker="one", claim=True)["selected"], ["T132"])
+        self.assertEqual(self.plan(worker="one", claim=True)["selected"], ["T101"])
         for options in (dict(available=2), dict(occupied=1), dict(isolated=None, available=2)):
             with self.subTest(options=options):
                 result = self.plan(**options)
-                self.assertEqual(result["active"], ["T132"])
-                self.assertEqual(result["selected"], ["T068", "T075"])
-        self.assertEqual(self.plan(occupied=2)["selected"], ["T068"])
+                self.assertEqual(result["active"], ["T101"])
+                self.assertEqual(result["selected"], ["T102", "T103"])
+        self.assertEqual(self.plan(occupied=2)["selected"], ["T102"])
         self.assertEqual(self.plan(isolated=0)["selected"], [])
-        self.assertEqual(self.plan(isolated=0, worker="one")["next"], "T132")
+        self.assertEqual(self.plan(isolated=0, worker="one")["next"], "T101")
         self.assertEqual(self.plan(isolated=4)["selected"], self.ids[1:])
 
     def test_static_free_reports_cover_only_one_grant_until_release_or_refresh(self):
@@ -164,9 +164,9 @@ class AdaptiveSchedule(unittest.TestCase):
         for observation in (dict(isolated=4, occupied=3, available=1),
                             dict(isolated=4, occupied=3), dict(isolated=None, available=1)):
             with self.subTest(observation=observation):
-                self.assertEqual(self.plan(**observation, worker="one", claim=True)["next"], "T132")
+                self.assertEqual(self.plan(**observation, worker="one", claim=True)["next"], "T101")
                 # A context refresh and renewal must not manufacture a fresh worker slot.
-                self.assertEqual(self.plan(worker="one", claim=True)["next"], "T132")
+                self.assertEqual(self.plan(worker="one", claim=True)["next"], "T101")
                 self.assertEqual(self.plan(**observation, worker="two", claim=True, used=120)["workers"], 0)
                 self.assertEqual(self.plan(**observation)["available"], 0)
                 leases.release(self.folder, "one")
@@ -178,23 +178,23 @@ class AdaptiveSchedule(unittest.TestCase):
         next_report = dict(isolated=4, occupied=3, available=1)
         self.plan(**first, worker="one", claim=True)
         self.assertEqual(self.plan(**first)["available"], 1)
-        self.assertEqual(self.plan(**next_report, worker="two", claim=True)["next"], "T068")
+        self.assertEqual(self.plan(**next_report, worker="two", claim=True)["next"], "T102")
         self.assertEqual(self.plan(**next_report)["available"], 0)
         leases.release(self.folder, "two")
         self.assertEqual(self.plan(**next_report)["available"], 1)
 
     def test_priority_respects_waits_and_drains_exclusive_and_unknown_work(self):
-        self.scopes["T068"].update(priority=5, exclusive=True)
+        self.scopes["T102"].update(priority=5, exclusive=True)
         self.rows[2]["paths"] = []
         self.configure()
-        self.order(mode="pull", blocked={"T068": "Review required"})
-        self.assertEqual(self.plan(worker="one", claim=True)["next"], "T132")
+        self.order(mode="pull", blocked={"T102": "Review required"})
+        self.assertEqual(self.plan(worker="one", claim=True)["next"], "T101")
         self.order(mode="pull")
         plan = self.plan()
-        self.assertIn("T132", plan["waiting"]["T068"])
-        self.assertEqual(plan["selected"], ["T075"])
+        self.assertIn("T101", plan["waiting"]["T102"])
+        self.assertEqual(plan["selected"], ["T103"])
         for task in self.ids:
-            if task != "T132":
+            if task != "T101":
                 self.assertEqual(self.plan(worker="one", claim=True)["next"], task)
             self.tasks.write_text(self.tasks.read_text().replace(f"[ ] {task}", f"[x] {task}"))
         self.assertEqual(self.plan()["status"], "complete")
@@ -203,34 +203,34 @@ class AdaptiveSchedule(unittest.TestCase):
         local = dict(slots=[dict(is_processing=False, n_ctx=32768)] * 4,
                      hardware=dict(cpu=8, available_mib=2048, gpu_free_mib=4096),
                      metrics=dict(processing=0, deferred=0))
-        self.assertEqual(self.plan(**local, worker="one", claim=True)["next"], "T132")
+        self.assertEqual(self.plan(**local, worker="one", claim=True)["next"], "T101")
         self.assertEqual(self.plan(**local, worker="two", claim=True)["workers"], 0)
 
     def test_assignment_does_not_wait_for_an_unclaimed_peer(self):
         self.rows[1]["paths"] = ["src/two.py"]
         self.configure()
         result = self.plan(worker="one", claim=True)
-        self.assertEqual(result["selected"], ["T132"])
-        self.assertIn("T075", result["eligible"])
-        self.assertNotIn("T075", result["waiting"])
+        self.assertEqual(result["selected"], ["T101"])
+        self.assertIn("T103", result["eligible"])
+        self.assertNotIn("T103", result["waiting"])
 
     def test_skip_failed_task_but_preserve_strict_order(self):
         self.configure()
-        result = self.plan(exclude=["T132"])
+        result = self.plan(exclude=["T101"])
         self.assertEqual(result["selected"], self.ids[1:])
-        self.assertIn("T132", result["waiting"])
+        self.assertIn("T101", result["waiting"])
         self.order()
-        self.assertEqual(self.plan(exclude=["T132"])["selected"], [])
+        self.assertEqual(self.plan(exclude=["T101"])["selected"], [])
 
     def test_invalid_scope_never_grants_permission(self):
         for invalid in (dict(priority=True), dict(exclusive=1), dict(resources=[""]),
                         dict(reads=["../secret"]), dict(paths=[".git/index"]), dict(other=[])):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
-                self.scopes["T132"] = invalid
+                self.scopes["T101"] = invalid
                 self.configure()
                 self.plan()
-        self.scopes["T132"] = {}
-        self.scopes["T075"] = {}
+        self.scopes["T101"] = {}
+        self.scopes["T103"] = {}
         self.configure()
         with self.assertRaises(ValueError):
             self.plan()

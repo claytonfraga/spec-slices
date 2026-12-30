@@ -1,4 +1,4 @@
-// Exercise the real coordinator, CLI, lease and resume tool. Only the model and capacity are fixtures.
+// Exercise the real coordinator, CLI, lease and resume tool. Only the model is simulated.
 import assert from "node:assert/strict"
 import { execFileSync, spawn } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -10,17 +10,15 @@ import { fileURLToPath } from "node:url"
 
 const adapter = fileURLToPath(new URL("../pi/spec-slices.ts", import.meta.url))
 const script = fileURLToPath(new URL("../scripts/slices.py", import.meta.url))
-const cli = "python3 '" + script.replaceAll("'", "'\\''") + "' --quiet "
 const root = mkdtempSync(join(tmpdir(), "pi-assisted-"))
 const agent = join(root, "agent")
 const feature = join(root, "specs/001-demo")
 const tasks = join(feature, "tasks.md")
 const original = "- [ ] T001 [US1] src/a.ts\n- [ ] T002 [US1] src/b.ts\n" +
   "- [ ] T003 [US2] src/c.ts\n- [ ] T004a-UI [US2] src/d.ts\n"
-const worker = "pi-ui"
 const reason = "Finish the requested UI"
 const calls = []
-let child, failure, selected, version
+let child, failure, selected, version, worker
 
 function reply(payload) {
   assert.equal(payload.model, "fixture")
@@ -31,10 +29,12 @@ function reply(payload) {
       function: { name, arguments: JSON.stringify(args) } }] }
   }
   if (stage === 0) {
-    assert.match(JSON.stringify(payload.messages), /--candidates/)
+    assert.ok(payload.tools.some(t => t.function.name === "spec_slices_select"), "No native selection tool")
+    assert.match(JSON.stringify(payload.messages), /spec_slices_select/)
     assert.match(JSON.stringify(payload.messages), /Suggested task: T003/)
-    return tool("bash", { command: cli + "--candidates" })
+    return tool("spec_slices_select", { operation: "candidates" })
   }
+  if (stage === 4) return tool("spec_slices_select", { operation: "release" })
   const last = payload.messages.at(-1)
   assert.equal(last.role, "tool")
   const text = typeof last.content === "string" ? last.content : last.content.map(c => c.text).join("")
@@ -43,6 +43,10 @@ function reply(payload) {
   if (stage === 1) {
     assert.equal(result.harness, "Pi session")
     assert.equal(result.model, "fixture")
+    assert.equal(result.execution, "current-session")
+    assert.equal(result.capacity, 1)
+    assert.equal(result.available, 1)
+    assert.ok(!("telemetry" in result || "hardware" in result || "metrics" in result))
     assert.deepEqual(result.active, [])
     assert.deepEqual(result.selected, ["T003"])
     assert.deepEqual(result.eligible, ["T003", "T004a-UI"])
@@ -51,15 +55,22 @@ function reply(payload) {
     selected = choice.task
     version = result.queue_version
     assert.match(version, /^[0-9a-f]{64}$/)
-    return tool("bash", { command: cli + "--pull --worker-id " + worker + " --choose " + selected +
-      " --queue-version " + version + " --reason '" + reason + "'" })
+    return tool("spec_slices_select", { operation: "claim", task: selected, queue_version: version, reason })
   }
   if (stage === 2) {
+    assert.equal(result.claimed, true)
     assert.deepEqual(result.selected, [selected])
+    worker = result.reservation.worker
+    assert.match(worker, /^pi-[a-f0-9]+$/)
     assert.deepEqual(result.reservation.choice, {
       task: selected, worker, queue_version: version, revision: null, reason,
     })
     return tool("spec_slices_resume", { worker_id: worker })
+  }
+  if (stage === 5) {
+    assert.equal(result.released, selected)
+    calls.push("released")
+    return { content: "Work released." }
   }
   assert.equal(stage, 3, "unexpected repeated provider call")
   assert.equal(result.task, selected)
@@ -110,7 +121,6 @@ try {
   writeFileSync(join(agent, "settings.json"), '{"retry":{"enabled":false}}')
   const env = { ...process.env, PI_CODING_AGENT_DIR: agent, TMPDIR: root, XDG_STATE_HOME: join(root, "state") }
   for (const key of Object.keys(env)) if (key.startsWith("SPEC_SLICES_") || key.startsWith("CODEX_")) delete env[key]
-  env.SPEC_SLICES_CONTEXT = '{"isolated_workers":1}'
   child = spawn("pi", ["--mode", "rpc", "--no-session", "--approve", "--offline", "--no-skills",
     "--no-mcp", "--no-extensions", "--extension", adapter, "--provider", "fixture", "--model", "fixture"],
   { cwd: root, env })
@@ -119,29 +129,30 @@ try {
   try {
     child.stdin.write(JSON.stringify({ type: "prompt", id: "queue",
       message: "Spec Slices: continue until the queue is complete." }) + "\n")
-    let settled = false
+    const offline = (...args) => JSON.parse(execFileSync("python3", [script, ...args], { cwd: root, env }))
+    let turns = 0
     for await (const line of createInterface({ input: child.stdout })) {
       const event = JSON.parse(line)
       if (event.type === "response") assert.ok(event.success, line)
       if (event.type === "agent_settled") {
         assert.equal(event.aborted, false)
-        settled = true
-        break
+        if (failure || ++turns === 2) break
+        assert.deepEqual(offline("--queue-state").active, [selected])
+        child.stdin.write(JSON.stringify({ type: "prompt", id: "release",
+          message: "Release the Spec Slices reservation without changing tasks." }) + "\n")
       }
     }
     if (failure) throw failure
-    assert.ok(settled, "Pi did not settle")
-    assert.deepEqual(calls, ["bash", "bash", "spec_slices_resume", "resumed"])
-    const offline = (...args) => JSON.parse(execFileSync("python3", [script, ...args], { cwd: root, env }))
-    assert.deepEqual(offline("--queue-state").active, [selected])
-    assert.equal(offline("--release-worker", worker).released, selected)
+    assert.equal(turns, 2, "Pi did not settle")
+    assert.deepEqual(calls, ["spec_slices_select", "spec_slices_select", "spec_slices_resume",
+      "resumed", "spec_slices_select", "released"])
     const queue = offline("--queue-state")
     assert.deepEqual(queue.active, [])
     assert.deepEqual(queue.completed, [])
     assert.deepEqual(queue.eligible, ["T003", selected])
     assert.equal(queue.open, 4)
     assert.equal(readFileSync(tasks, "utf8"), original)
-    console.log("Real Pi chose T004a-UI beyond the one-slot batch and resumed T004a-UI.1. All tasks remain open.")
+    console.log("Real Pi selected T004a-UI in the current session, resumed T004a-UI.1 and released it. All tasks remain open.")
   } finally { clearTimeout(timer) }
 } finally {
   if (child && child.exitCode === null && child.signalCode === null) {

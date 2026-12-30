@@ -9,8 +9,8 @@ import tempfile
 
 def compare(root, *, baseline=False):
     script = Path(root).resolve() / "extension/scripts/slices.py"
-    tasks = [("T132", "US34", "src/theme.ts"), ("T068", "US34", "src/colors.ts"),
-             ("T075", "US23", "src/accounts.ts"), ("T076", "US23", "src/roles.ts")]
+    tasks = [("T101", "US10", "src/a.ts"), ("T102", "US10", "src/b.ts"),
+             ("T103", "US20", "src/c.ts"), ("T104", "US20", "src/d.ts")]
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp) / "specs/001-example"
         folder.mkdir(parents=True)
@@ -42,12 +42,12 @@ def compare(root, *, baseline=False):
         rows = [dict(story=story, tasks=[k for k, s, _ in tasks if s == story],
                      paths=[], depends_on=[], task_scopes={
                          k: {"paths": [p]} for k, s, p in tasks if s == story})
-                for story in ("US34", "US23")]
+                for story in ("US10", "US20")]
         mapping.write_text(json.dumps(dict(enabled=True, stories=rows)))
         run("no project cap", 4, keys)
-        rows[0]["task_scopes"]["T068"]["paths"] = ["src/theme.ts"]
+        rows[0]["task_scopes"]["T102"]["paths"] = ["src/a.ts"]
         mapping.write_text(json.dumps(dict(enabled=True, stories=rows, max_workers=2)))
-        run("conflict and cap=2", 4, ["T132", "T075"])
+        run("conflict and cap=2", 4, ["T101", "T103"])
         if (Path(tmp) / "state").exists():
             raise AssertionError("Preview created state")
 

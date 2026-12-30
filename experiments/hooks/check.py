@@ -16,15 +16,12 @@ def verify(root,log):
                     and e["toolCallId"] in sync_ids and not e["isError"]
                     for e in events)
     pointer = root / ".specify/.spec-slices/current"
-    # Probe 3 reused the empty workspace from probe 2 after the failed run.
-    if log.name == "probe2.jsonl":
-        assert not completed
-        return False
     assert completed == pointer.exists()
     if not completed:
         return False
     index = json.loads((root / pointer.read_text()).read_bytes())
-    assert len(index["files"])==10
+    expected = {str(p.relative_to("base")) for p in Path("base").rglob("*.md")}
+    assert expected and set(index["files"]) == expected
     for key,doc in index["files"].items():
         data=(root/key).read_bytes()
         assert data==(Path("base")/key).read_bytes()
@@ -33,6 +30,5 @@ def verify(root,log):
     return True
 
 
-for number in range(1,13):
-    suffix="" if number==1 else str(number)
-    print(number,verify(Path("hook"+("2" if number==3 else suffix)),Path("probe"+suffix+".jsonl")))
+for log in sorted(Path.cwd().glob("probe*.jsonl")):
+    print(log.name, verify(Path(log.stem.replace("probe", "hook", 1)), log))

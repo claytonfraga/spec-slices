@@ -94,6 +94,7 @@ def _load(folder):
             row.get("revision") is not None and (
                 not isinstance(row["revision"], str) or
                 not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", row["revision"])) or
+            "execution" in row and row["execution"] != "current-session" or
             "choice" in row and not _valid_choice(row["choice"], worker, row["task"])
             for worker, row in rows.items()):
         raise ValueError("Invalid reservation data")
@@ -149,7 +150,7 @@ def release(folder, worker):
     return dict(released=old["task"] if old else None)
 
 
-def reserve(folder, rows, worker, task, digest, head=None, observation=None, *, choice=None):
+def reserve(folder, rows, worker, task, digest, head=None, observation=None, *, choice=None, current_session=False):
     if any(row["task"] == task and owner != worker for owner, row in rows.items()):
         raise ValueError("Task already reserved")
     previous = rows.get(worker)
@@ -163,6 +164,8 @@ def reserve(folder, rows, worker, task, digest, head=None, observation=None, *, 
         raise ValueError("Worker reservation expired, retry")
     expires = int(now) + TTL
     row = dict(task=task, identity=digest, expires=expires, revision=head)
+    if current_session:
+        row["execution"] = "current-session"
     # Renewal does not consume another free slot in a later observation.
     if previous:
         observation = previous.get("observation")

@@ -275,6 +275,8 @@ def schedule_queue(args, folder, progress):
                 if current != (model, server_window) or fresh != observed:
                     raise ValueError("Local model or capacity changed. Retry with a fresh measurement")
 
+    if args.current_session and (not args.refresh or not getattr(args, "snapshot", None)):
+        raise ValueError("Current-session selection requires an active host measurement")
     telemetry = args.workers.copy()
     if args.agent_workers is not None:
         telemetry["agent_workers"] = args.agent_workers
@@ -289,7 +291,7 @@ def schedule_queue(args, folder, progress):
         available=telemetry.get("available_workers"), occupied=telemetry.get("occupied_workers"),
         infrastructure=telemetry.get("infrastructure_workers"), exclude=args.exclude_task,
         worker=args.worker_id, claim=bool(args.worker_id), validate=validate_capacity,
-        inspect=args.candidates, choose=args.choose, queue_version=args.queue_version, reason=args.reason)
+        current_session=args.current_session, inspect=args.candidates, choose=args.choose, queue_version=args.queue_version, reason=args.reason)
     if issue:
         decision["reasons"].append(issue)
     decision["integration_order"] = [row["story"] for row in decision["assignments"]]
@@ -300,11 +302,6 @@ def schedule_queue(args, folder, progress):
 
 
 def main():
-    with layout.workspace_lock():
-        execute()
-
-
-def execute():
     parser = argparse.ArgumentParser(
         description="Index Spec Kit documents and read exact source passages.",
         epilog="Run --review first, then use its --review-id with --map, --page or --status.")
@@ -337,6 +334,8 @@ def execute():
     actions.add_argument("--release-worker", metavar="ID", help="release a local worker reservation")
     parser.add_argument("--worker-id", help="unique local worker identity for pull or reserved resume")
     parser.add_argument("--agent-workers", type=int, help="optional total worker ceiling, including zero")
+    parser.add_argument("--current-session", action="store_true",
+                        help="choose work for the measured session itself, without launching workers")
     parser.add_argument("--isolated-runtime", action="store_true",
                         help="caller can isolate workers for measured local server slots")
     parser.add_argument("--exclude-task", action="append", default=[],
@@ -379,6 +378,11 @@ def execute():
     for worker in (args.worker_id, args.release_worker):
         if worker is not None and not re.fullmatch(r"[a-zA-Z0-9_.-]{1,128}", worker):
             parser.error("Invalid worker ID")
+    if args.current_session:
+        if not (args.candidates or (args.pull and args.worker_id)) or args.isolated_runtime:
+            parser.error("--current-session requires --candidates or --pull --worker-id without --isolated-runtime")
+        if any(value is not None for value in (args.url, args.model, args.window, args.used, args.reserve)):
+            parser.error("--current-session requires host measurements without context overrides")
     choice = (args.choose, args.queue_version, args.reason)
     if any(v is not None for v in choice) and not (args.pull and args.worker_id and all(choice)):
         parser.error("Use --pull --worker-id ID --choose TASK --queue-version DIGEST --reason TEXT")
@@ -402,6 +406,15 @@ def execute():
     if args.after is not None or args.evidence is not None:
         if args.task != "resume" or not args.after or not args.evidence:
             parser.error("Use --task resume --after UNIT --evidence FILE")
+    # Classify parsed operations, never raw argument strings. Task reads may
+    # run verification, persist recovery state or write review artifacts.
+    shared = args.queue_state or args.check_order or args.preview_migration or (
+        args.schedule and args.worker_id is None)
+    with layout.workspace_lock(shared=shared):
+        execute(args, parser)
+
+
+def execute(args, parser):
     if (args.check_order or args.queue_state or args.preview_migration or args.release_worker
             or args.task or args.schedule or args.review):
         if __package__:

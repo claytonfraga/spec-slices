@@ -443,7 +443,7 @@ def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
          caller=None, isolated=None, available=None, occupied=None, infrastructure=None,
          local=False, worker=None, claim=False, snapshot=None, validate=None,
          exclude=(), preview=False, projected_order=None, inspect=False,
-         choose=None, queue_version=None, reason=None) -> dict:
+         choose=None, queue_version=None, reason=None, current_session=False) -> dict:
     """Run order, readiness, isolation, WIP and optional reservation as one operation."""
     if claim and (not worker or preview):
         raise ValueError("A reservation requires a worker and live capacity")
@@ -464,6 +464,12 @@ def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
         raw, records = snapshot
     order = projected_order if projected_order is not None else task_order.check(path, raw, records)
     selection = (order or {}).get("selection", "deterministic")
+    if current_session:
+        if selection != "assisted" or not (inspect or claim) or preview:
+            raise ValueError("Current-session selection requires assisted pull mode")
+        # One existing execution context. Neither infer a pool nor advertise
+        # isolated workers. Preserve explicit zeroes and local resource checks.
+        isolated = 1 if isolated is None else min(1, isolated)
     if choose and selection != "assisted":
         raise ValueError("Explicit choice requires assisted pull mode")
     policy, units_file = folder / "story-schedule.json", folder / "task-units.json"
@@ -502,6 +508,11 @@ def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
         total, free = _capacity(capacity, used, reserve, slice_budget, model, slots, metrics,
                                 hardware, local, isolated, available, occupied, infrastructure,
                                 caller, limit, len(live), granted, reasons)
+    if claim and worker in rows:
+        if current_session != (rows[worker].get("execution") == "current-session"):
+            raise ValueError("Renew in the original execution mode or reconcile and release")
+        if selection == "assisted" and total < len(live):
+            raise ValueError("Cannot renew without valid capacity for active reservations")
     revision = leases.revision() if rows or claim or inspect else None
     if inspect or choose:
         # Telemetry changes between turns. Recompute free slots and budget for
@@ -510,7 +521,7 @@ def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
         version = recovery.digest([str(folder.resolve()), revision, sha256(raw).hexdigest(),
                                    order, content and sha256(content).hexdigest(),
                                    unit_data and sha256(unit_data).hexdigest(), derived, inputs,
-                                   owners, generation, sorted(set(exclude)), caller])
+                                   owners, generation, sorted(set(exclude)), caller, current_session])
         if choose and queue_version != version:
             raise ValueError("Stale queue version. Run --candidates again")
         if choose and worker in rows:
@@ -554,6 +565,8 @@ def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
                   active=live, reasons=reasons, selected=selected, waiting=waiting,
                   completed=[t for t, state in states.items() if state.lower() == "x"],
                   capacity=total, available=free)
+    if current_session:
+        result["execution"] = "current-session"
     if inspect or selection == "assisted":
         result.update(selection=selection, capacity_waiting=capacity_waiting)
     if selection == "assisted":
@@ -565,7 +578,7 @@ def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
         choice = dict(task=first, worker=worker, revision=revision, reason=reason.strip(),
                       queue_version=version) if choose else None
         result["reservation"] = leases.reserve(folder, rows, worker, first, identities[first],
-                                               revision, observation, choice=choice)
+                                               revision, observation, choice=choice, current_session=current_session)
         if first not in live:
             live.append(first)
     return result

@@ -167,8 +167,8 @@ test("dirty, untrusted, incompatible or incomplete starts cannot bypass admissio
 
 test("four isolated workers can include siblings on the selected remote model", async t => {
   const batch = { ...plan, workers: 4, assignments: [
-    ...plan.assignments, { story: "US1", task: "T068", paths: ["src/c"] },
-    { story: "US3", task: "S075", paths: ["src/d"] },
+    ...plan.assignments, { story: "US1", task: "T102", paths: ["src/c"] },
+    { story: "US3", task: "S103", paths: ["src/d"] },
   ] }
   const s = scheduler(t, { plan: batch, model: { ...model, baseUrl: "https://example.org" } })
   await s.hooks["slice-run"]("", s.ctx)
@@ -191,16 +191,16 @@ test("a freed slot pulls another task before the slower worker finishes", { time
   let wake
   const waiting = new Promise(resolve => { wake = resolve })
   const s = scheduler(t, {
-    empty: "T055-A", extra: [{ story: "US1", task: "T068", paths: ["src/c"] }],
+    empty: "T055-A", extra: [{ story: "US1", task: "T102", paths: ["src/c"] }],
     worker: async cwd => {
       if (cwd.endsWith("/T002")) await waiting
-      if (cwd.endsWith("/T068")) wake()
+      if (cwd.endsWith("/T102")) wake()
     },
   })
   await s.hooks["slice-run"]("", s.ctx)
   assert.equal(s.runs.length, 3)
   assert.equal(s.released.length, 1)
-  assert.deepEqual([...s.reservations.values()], ["T002", "T068"])
+  assert.deepEqual([...s.reservations.values()], ["T002", "T102"])
   assert.ok(s.claims[2].includes("T055-A") && s.claims[2].includes("--exclude-task"))
 })
 
@@ -352,11 +352,11 @@ function recoveryHost(t, settings = {}) {
   let tool
   const hooks = {}, calls = [], messages = [], attempt = "a".repeat(64)
   const ctx = {
-    cwd: process.cwd(), model: { ...model, contextWindow: 98304, maxTokens: 32768 },
+    cwd: process.cwd(), model: { ...model, contextWindow: 65536, maxTokens: 8192 },
     isIdle: () => true, isProjectTrusted: () => true,
     getContextUsage: () => ({ tokens: ctx.used }),
     sessionManager: { getSessionId: () => ctx.session },
-    session: "s1", used: 63595,
+    session: "s1", used: 49227,
   }
   if (settings.manual !== false) ctx.compact = cb => { ctx.compactRequest = cb }
   install({
@@ -366,15 +366,15 @@ function recoveryHost(t, settings = {}) {
     sendMessage(message, options) { messages.push({ message, options }) },
     async exec(command, args) {
       calls.push({ command, args })
-      if (args.includes("--retry-context") && ctx.used !== 63595) {
+      if (args.includes("--retry-context") && ctx.used !== 49227) {
         assert.ok(ctx.used !== null)
-        return { code: 0, stderr: "", stdout: '{"unit":"T045.5"}' }
+        return { code: 0, stderr: "", stdout: '{"unit":"T201.5"}' }
       }
       if (settings.terminalError) return { code: 1, stderr: "Invalid evidence", stdout: "" }
       return { code: 75, stderr: JSON.stringify({ status: "awaiting_context_recovery", attempt }), stdout: "" }
     },
   })
-  const input = { after: "T045.4", evidence: "evidence.md" }
+  const input = { after: "T201.4", evidence: "evidence.md" }
   const call = (params = input) => tool.execute("tool-1", params, undefined, undefined, ctx)
   const compacted = (why = "threshold") => hooks.session_compact({ reason: why }, ctx)
   const beforeSettle = () => hooks.agent_before_settle({ context: { canContinue: true }, entries: [] }, ctx)
@@ -382,7 +382,7 @@ function recoveryHost(t, settings = {}) {
   return { ctx, calls, messages, attempt, tool, call, compacted, beforeSettle, settle }
 }
 
-test("Pi resumes T045.4 after native compaction and sends T045.5 to the model", async t => {
+test("Pi resumes T201.4 after native compaction and sends T201.5 to the model", async t => {
   const host = recoveryHost(t)
   const blocked = await host.call()
   assert.match(blocked.content[0].text, /awaiting_context_recovery/)
@@ -391,16 +391,16 @@ test("Pi resumes T045.4 after native compaction and sends T045.5 to the model", 
   host.compacted()
   assert.equal(await host.beforeSettle(), undefined)
   assert.equal(host.calls.length, 1)
-  host.ctx.used = 26599
+  host.ctx.used = 8192
   const continued = await host.beforeSettle()
   assert.ok(continued.continue)
   assert.match(continued.entries[0].content, /context_recovered.*threshold/)
-  assert.match(continued.entries[0].content, /T045.5/)
+  assert.match(continued.entries[0].content, /T201.5/)
   assert.equal(host.calls.length, 2)
   assert.equal(host.calls[1].command, "python3")
   const retry = host.calls[1].args
   assert.deepEqual(retry.slice(retry.indexOf("--after"), retry.indexOf("--after") + 4),
-    ["--after", "T045.4", "--evidence", "evidence.md"])
+    ["--after", "T201.4", "--evidence", "evidence.md"])
   assert.deepEqual(retry.slice(-2), ["--retry-context", host.attempt])
   assert.equal(await host.beforeSettle(), undefined)
   assert.equal(host.calls.length, 2)
@@ -422,7 +422,7 @@ test("Pi requests unavailable native compaction at settlement only, then measure
   host.ctx.used = 18972
   const completed = await host.call()
   assert.match(completed.content[0].text, /context_recovered.*manual/)
-  assert.match(completed.content[0].text, /T045.5/)
+  assert.match(completed.content[0].text, /T201.5/)
 })
 
 test("Pi does not resume an aborted or replaced session", async t => {
@@ -464,7 +464,7 @@ function queueHost(t) {
   const ctx = { cwd, model, isIdle: () => true, isProjectTrusted: () => true,
     sessionManager: { getSessionId: () => id }, ui: { notify: text => warnings.push(text) } }
   const host = {
-    state: { status: "ready", scope: "specs/001/tasks.md", next: "T026", open: 2 },
+    state: { status: "ready", scope: "specs/001/tasks.md", next: "T301", open: 2 },
     replace: () => { id = "other" }, calls, warnings, prompts, ctx, hooks,
     start: (prompt = "Spec Slices: continue até concluir a fila.") =>
       hooks.before_agent_start({ messageType: "user", systemPrompt: "Constraints", prompt }, ctx),
@@ -492,11 +492,11 @@ test("continuous Pi queue advances across a normal stop and stops when complete"
   const host = queueHost(t)
   await host.hooks["slice-continue"]("", host.ctx)
   assert.deepEqual(host.prompts, ["Spec Slices: continue until the queue is complete."])
-  assert.match((await host.start()).systemPrompt, /First eligible task: T026/)
-  host.state = { ...host.state, next: "T027", open: 1 }
+  assert.match((await host.start()).systemPrompt, /First eligible task: T301/)
+  host.state = { ...host.state, next: "T302", open: 1 }
   const next = await host.settle()
   assert.equal(next.continue, true)
-  assert.match(next.entries.at(-1).content, /Next eligible task: T027/)
+  assert.match(next.entries.at(-1).content, /Next eligible task: T302/)
   host.state = { ...host.state, status: "complete", next: null, open: 0 }
   const complete = await host.settle()
   assert.equal(complete.continue, false)
@@ -511,7 +511,7 @@ test("continuous Pi queue retries no-progress once and pauses with the next task
   assert.equal((await host.settle()).continue, true)
   const result = await host.settle()
   assert.equal(result.continue, false)
-  assert.match(result.entries.at(-1).content, /paused at T026/)
+  assert.match(result.entries.at(-1).content, /paused at T301/)
   assert.equal(await host.settle(), undefined)
 })
 
@@ -538,21 +538,21 @@ test("a newly verified unit continues the same task but replayed or foreign proo
   await host.start()
   const verify = async (after, next, source = host.state.scope, verified = true) => {
     host.resumeResult = { code: 0,
-      stdout: JSON.stringify({ task: "T026", sources: [source], after, unit: next, evidence: "proof.md" }),
+      stdout: JSON.stringify({ task: "T301", sources: [source], after, unit: next, evidence: "proof.md" }),
       stderr: verified ? "Spec Slices | Verification passed | check.log\n" : "" }
     await host.hooks.spec_slices_resume("call", { after, evidence: "proof.md" }, undefined, undefined, host.ctx)
   }
   assert.equal((await host.settle()).continue, true)
-  await verify("T026.1", "T026.2")
+  await verify("T301.1", "T301.2")
   const result = await host.settle()
   assert.equal(result.continue, true)
-  assert.match(result.entries.at(-1).content, /"after":"T026.1".*"next":"T026.2"/)
-  await verify("T026.2", "T026.3", "specs/001/slices/tasks/001.md")
+  assert.match(result.entries.at(-1).content, /"after":"T301.1".*"next":"T301.2"/)
+  await verify("T301.2", "T301.3", "specs/001/slices/tasks/001.md")
   assert.equal((await host.settle()).continue, true)
-  await verify("T026.3", "T026.4", "specs/002/tasks.md")
-  await verify("T026.3", "T026.4", host.state.scope, false)
+  await verify("T301.3", "T301.4", "specs/002/tasks.md")
+  await verify("T301.3", "T301.4", host.state.scope, false)
   assert.equal((await host.settle()).continue, true)
-  await verify("T026.2", "T026.3")
+  await verify("T301.2", "T301.3")
   assert.equal((await host.settle()).continue, false)
 })
 
@@ -570,7 +570,7 @@ test("stopping during queue inspection prevents a stale continuation", async t =
 
 test("no automatic continuation is armed for ordinary requests, pending user input, or a finished queue", async t => {
   const host = queueHost(t)
-  await host.start("Use Spec Slices to describe T026.")
+  await host.start("Use Spec Slices to describe T301.")
   assert.equal(await host.settle(), undefined)
   assert.equal(host.calls.length, 0)
   await host.start()
@@ -589,13 +589,86 @@ test("assisted queues present allowed alternatives and preserve the reservation 
   assert.match(hint, /--candidates/)
   assert.match(hint, /--queue-version/)
   assert.doesNotMatch(hint, /First eligible task:/)
-  host.resumeResult = {code: 0, stderr: "", stdout: '{"task":"T027"}'}
+  host.resumeResult = {code: 0, stderr: "", stdout: '{"task":"T302"}'}
   await host.hooks.spec_slices_resume("call", {worker_id:"owned"}, undefined, undefined, host.ctx)
   assert.deepEqual(host.resumeArgs.slice(-2), ["--worker-id","owned"])
-  host.state.next = "T028"
+  host.state.next = "T303"
   const next = (await host.settle()).entries.at(-1).content
   assert.match(next, /--candidates/)
   assert.doesNotMatch(next, /Next eligible task:/)
   await assert.rejects(host.hooks.spec_slices_resume("call", {worker_id:"--bogus=value"},
     undefined, undefined, host.ctx), /worker/)
+})
+
+test("native selection uses current measurements and isolates each session's reservation", async t => {
+  isolateEnvironment(t)
+  let select, id = "private-session", used = 100
+  const calls = []
+  const ctx = { cwd: process.cwd(), model: { ...model, contextWindow: 98304, maxTokens: 8192 },
+    getContextUsage: () => ({ tokens: used }), sessionManager: { getSessionId: () => id },
+    isProjectTrusted: () => true }
+  install({
+    on() {}, registerCommand() {},
+    registerTool(tool) { if (tool.name === "spec_slices_select") select = tool.execute },
+    async exec(command, args) {
+      assert.equal(command, "python3")
+      calls.push(args.slice(1))
+      assert.equal(JSON.parse(process.env.SPEC_SLICES_PI).used, used)
+      return { code: 0, stdout: '{"selected":["T001"],"hardware":{"cpu":4},"telemetry":{"occupied_workers":2}}' }
+    },
+  })
+  const run = input => select("call", input, undefined, undefined, ctx)
+  await assert.rejects(run({ operation: "claim", task: "T001" }), /queue_version/)
+  await assert.rejects(run({ operation: "release", reason: "unused" }), /explicit claim/)
+  assert.equal(calls.length, 0)
+  const result = await run({ operation: "claim" })
+  const packet = JSON.parse(result.content[0].text)
+  assert.equal(packet.claimed, false)
+  assert.deepEqual(packet.selected, [])
+  assert.equal(packet.reservation, undefined)
+  assert.ok(!("hardware" in packet || "telemetry" in packet))
+  const worker = calls[0].at(-1)
+  assert.match(worker, /^pi-[a-f0-9]+$/)
+  assert.deepEqual(calls[0], ["--quiet", "--current-session", "--pull", "--worker-id", worker])
+  used = 1200
+  await run({ operation: "release" })
+  assert.deepEqual(calls[1], ["--quiet", "--release-worker", worker])
+  id = "other-session"
+  await run({ operation: "release" })
+  assert.notEqual(calls[2].at(-1), worker)
+  ctx.isProjectTrusted = () => false
+  await assert.rejects(run({ operation: "claim" }), /trusted project/)
+  assert.equal(calls.length, 3)
+})
+
+test("assisted selection pages eligible details while retaining every eligible ID", async t => {
+  isolateEnvironment(t)
+  const host = queueHost(t)
+  const eligible = Array.from({ length: 11 }, (_, i) => "T" + (i + 1))
+  const candidates = Array.from({ length: 158 }, (_, i) => ({
+    task: "T" + (i + 1), title: "Task " + i, eligible: i < 11, reason: "x".repeat(1200),
+    dependents: eligible,
+  }))
+  Object.assign(host.state, { eligible, candidates, completed: ["T000"], waiting: { T014: "private" },
+    origins: { T014: "private" }, reasons: ["private"], queue_version: "a".repeat(64) })
+  const select = async offset => {
+    const result = await host.hooks.spec_slices_select("call", { operation: "candidates", offset },
+      undefined, undefined, host.ctx)
+    const text = result.content[0].text
+    assert.ok(text.length < 6000)
+    assert.doesNotMatch(text, /private|T000/)
+    return JSON.parse(text)
+  }
+  const first = await select(0)
+  assert.deepEqual(first.eligible, eligible)
+  assert.equal(first.blocked_count, 147)
+  assert.equal(first.blocked_sample.length, 2)
+  assert.match(first.details_command, /--candidates/)
+  assert.equal(first.next_offset, 8)
+  const second = await select(first.next_offset)
+  assert.equal(second.offset, 8)
+  assert.equal(second.next_offset, null)
+  assert.deepEqual([...first.candidates, ...second.candidates].map(c => c.task), eligible)
+  assert.equal(second.queue_version, first.queue_version)
+  await assert.rejects(select(-1), /offset/)
 })
