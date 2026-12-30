@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Spec Slices story-schedule.json",
+  "description": "Place beside tasks.md. The CLI also checks paths, ownership, dependencies and membership.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["enabled"],
+  "properties": {
+    "enabled": {"type": "boolean"},
+    "max_workers": {"type": "integer", "minimum": 1},
+    "stories": {"type": "array", "items": {"$ref": "#/$defs/story"}}
+  },
+  "if": {"properties": {"enabled": {"const": true}}},
+  "then": {"required": ["stories"]},
+  "$defs": {
+    "ids": {
+      "type": "array", "uniqueItems": true,
+      "items": {"type": "string", "pattern": "\\S"}
+    },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "paths": {"$ref": "#/$defs/ids", "description": "Literal write paths. Task values replace story defaults."},
+        "reads": {"$ref": "#/$defs/ids"},
+        "resources": {"$ref": "#/$defs/ids"},
+        "priority": {"type": "integer"},
+        "exclusive": {"type": "boolean"}
+      }
+    },
+    "story": {
+      "$ref": "#/$defs/scope",
+      "required": ["story", "tasks", "depends_on", "paths"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "story": {"type": "string", "pattern": "^[\\w.-]+$"},
+        "tasks": {"$ref": "#/$defs/ids", "minItems": 1},
+        "depends_on": {"$ref": "#/$defs/ids"},
+        "task_scopes": {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/scope", "unevaluatedProperties": false}
+        }
+      }
+    }
+  }
+}

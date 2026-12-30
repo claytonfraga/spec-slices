@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.14
+
+- Pull independent tasks in one story and across stories. Preserve the
+  strict queue, flexible groups and explicit project ceilings. Omit
+  `max_workers` for adaptive capacity.
+- Add task write scopes, shared reads, exclusive resources and priorities.
+  Report pending dependencies, active reservations and capacity limits.
+- Distinguish total, occupied and free isolated workers. A missing
+  measurement or zero capacity blocks new batch grants. Current-agent
+  previews remain available. Refresh the host snapshot on each vacancy.
+- Check reservations against relevant Git changes and verification inputs.
+  Reconcile old Git leases without a revision before renewing them.
+- Include portable context and story schedule schemas, CLI reproduction
+  and regression cases for competing processes and capacity changes.
+
 ## 0.6.13
 
 - Share pull admission between resume, next, offline supervision and batch planning.

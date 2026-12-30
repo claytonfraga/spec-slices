@@ -1,6 +1,6 @@
 {
   "name": "@claytonfraga/spec-slices",
-  "version": "0.6.13",
+  "version": "0.6.14",
   "description": "Evidence-based requirements gates, Spec Kit and TLC task slices and local verification in Pi.",
   "license": "MIT",
   "repository": {
@@ -13,7 +13,7 @@
     "extension/pi/spec-slices.ts",
     "extension/bdd/",
     "extension/requirements.txt",
-    "extension/spec-slices.schema.json",
+    "extension/*.schema.json",
     "extension/scripts/*.py",
     "extension/scripts/vendor",
     "extension/guidance/",

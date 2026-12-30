@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Spec Slices portable host snapshot",
+  "description": "A standalone snapshot needs a model and window. A supplemental snapshot can supply worker capacity to a native session.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "model": {"type": "string", "pattern": "\\S"},
+    "window": {"type": "integer", "minimum": 1},
+    "used": {"type": ["integer", "null"], "minimum": 0},
+    "output": {"type": ["integer", "null"], "minimum": 1},
+    "reserve": {"type": "integer", "minimum": 0},
+    "harness": {"type": "string", "pattern": "\\S"},
+    "tokenizer_url": {"type": "string"},
+    "effort": {"type": ["string", "null"]},
+    "isolated_workers": {"$ref": "#/$defs/count", "description": "Total isolated worker capacity, including active work."},
+    "available_workers": {"$ref": "#/$defs/count", "description": "Slots free at this measurement."},
+    "occupied_workers": {"$ref": "#/$defs/count", "description": "Slots in use, including active project workers."},
+    "infrastructure_workers": {"$ref": "#/$defs/count", "description": "Total concurrency ceiling imposed by infrastructure."}
+  },
+  "$defs": {"count": {"type": ["integer", "null"], "minimum": 0}}
+}

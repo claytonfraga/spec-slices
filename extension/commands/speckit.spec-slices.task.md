@@ -13,7 +13,11 @@ Use resume for the first action and check of the selected task. The CLI
 checks dependencies and scheduling automatically. Use the returned task
 even when an earlier row is waiting. Re-read after closure. Never assign a
 batch from --check-order. Dispatch only the assignments returned by --pull,
-within the host's capacity and the project policy. Prefer the
+within the host's capacity and the project policy. In pull mode independent
+tasks can share a story. Claim with --pull --worker-id ID in the coordinator
+and keep this ID on resume. Refresh capacity and pull after each vacancy.
+Stop a worker and reconcile edits before --release-worker ID. Revalidate
+the integrated revision before closing work. Prefer the
 host's structured `spec_slices_resume` tool when available. With the CLI, keep
 the exit status intact. Exit 75 with `awaiting_context_recovery` identifies a
 recoverable attempt. Follow the host's recovery capabilities and use a new

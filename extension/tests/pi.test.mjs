@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
 import test from "node:test"
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -72,11 +73,16 @@ function scheduler(t, options = {}) {
   const hooks = {}
   const runs = []
   const simulated = []
+  const reservations = new Map()
+  const released = []
+  const claims = []
+  const preview = options.plan ?? plan
+  const queue = [...(preview.assignments ?? []), ...(options.extra ?? [])]
   const ctx = {
-    cwd: process.cwd(), model, isIdle: () => true,
+    cwd: process.cwd(), model: options.model ?? model, isIdle: () => true,
     isProjectTrusted: () => !options.untrusted,
     getContextUsage: () => ({ tokens: 10 }),
-    ui: { notify() {} },
+    ui: { notify(value) { report = value } },
   }
   isolateEnvironment(t)
   let report
@@ -89,11 +95,28 @@ function scheduler(t, options = {}) {
       let code = 0
       if (command === "pi") stdout = "--tools --extension --no-extensions --no-approve --no-mcp --no-session"
       if (command === "python3") {
-        assert.deepEqual(args.slice(1), ["--pull", "--agent-workers", "2"])
-        stdout = JSON.stringify(options.plan ?? plan)
+        if (args[1] === "--release-worker") {
+          released.push(args[2])
+          reservations.delete(args[2])
+          stdout = "{}"
+        } else {
+          assert.deepEqual(args.slice(1, 3), ["--pull", "--isolated-runtime"])
+          if (!args.includes("--worker-id")) stdout = JSON.stringify(args.length === 3 ? preview :
+            { ...preview, workers: queue.length, assignments: queue })
+          else {
+            assert.equal(args[3], "--worker-id")
+            const id = args[4]
+            const assignment = options.shrinkAt === claims.length ? undefined : queue.shift()
+            claims.push(args)
+            if (assignment) reservations.set(id, assignment.task)
+            stdout = JSON.stringify(assignment ? { workers: 1, assignments: [assignment],
+              reservation: { worker: id, expires: Math.floor(Date.now() / 1000) + 1800 }, model: preview.model } : { workers: 0 })
+          }
+        }
       }
       if (command === "git" && args.includes("HEAD")) stdout = "base"
-      if (command === "git" && args[0] === "status" && options.dirty) stdout = " M file"
+      if (command === "git" && args[0] === "status" &&
+          (options.dirty || (cwd !== ctx.cwd && !cwd.endsWith("/" + options.empty)))) stdout = " M file"
       if (command === "git" && args[0] === "worktree") {
         const path = args.at(-2)
         if (!simulated.length) t.after(() => rmSync(dirname(path), { recursive: true, force: true }))
@@ -101,16 +124,17 @@ function scheduler(t, options = {}) {
         if (options.failSetup) code = 1
       }
       if (command === "env") {
-        assert.equal(simulated.length, 2)
+        assert.ok(simulated.includes(cwd))
         runs.push({ args, cwd })
         await new Promise(resolve => setImmediate(resolve))
-        assert.equal(runs.length, 2)
+        assert.ok(reservations.size > 0)
+        if (options.worker) await options.worker(cwd)
         if (options.failWorker) code = 1
       }
       return { stdout, code }
     },
   })
-  return { hooks, runs, ctx, simulated, report: () => report }
+  return { hooks, runs, ctx, simulated, reservations, released, claims, report: () => report }
 }
 
 test("explicit queue dispatch starts bounded workers and reports editable worktrees", async t => {
@@ -129,15 +153,55 @@ test("explicit queue dispatch starts bounded workers and reports editable worktr
   }
 })
 
-test("serial fallback for dirty, untrusted, incompatible or incomplete starts", async t => {
+test("dirty, untrusted, incompatible or incomplete starts cannot bypass admission", async t => {
   const overlap = { ...plan, assignments: [plan.assignments[0], { story: "US2", task: "T002", paths: ["src"] }] }
   for (const options of [{ dirty: true }, { untrusted: true }, { failSetup: true },
-      { plan: overlap }, { plan: { ...plan, model: "other" } }, { plan: { mode: "serial", workers: 1 } }]) {
+      { plan: { workers: 0, reasons: ["no capacity"] } }, { plan: overlap }, { plan: { ...plan, model: "other" } }, { plan: { mode: "serial", workers: 1 } }]) {
     const s = scheduler(t, options)
     await s.hooks["slice-run"]("", s.ctx)
     assert.equal(s.runs.length, 0)
-    assert.match(s.report(), /one agent/)
+    assert.match(s.report(), /No Spec Slices worker started/)
+    assert.equal(s.reservations.size, 0)
   }
+})
+
+test("four isolated workers can include siblings on the selected remote model", async t => {
+  const batch = { ...plan, workers: 4, assignments: [
+    ...plan.assignments, { story: "US1", task: "T068", paths: ["src/c"] },
+    { story: "US3", task: "S075", paths: ["src/d"] },
+  ] }
+  const s = scheduler(t, { plan: batch, model: { ...model, baseUrl: "https://example.org" } })
+  await s.hooks["slice-run"]("", s.ctx)
+  assert.equal(s.runs.length, 4)
+  assert.ok(s.runs.every(({ args }) => !args[0].includes("example.org")))
+  assert.deepEqual([...s.reservations.values()], batch.assignments.map(item => item.task))
+  assert.match(s.report(), /reserved --worker-id pi-/)
+})
+
+test("rechecking a changed capacity skips new starts without stopping active work", async t => {
+  const s = scheduler(t, { shrinkAt: 1 })
+  await s.hooks["slice-run"]("", s.ctx)
+  assert.equal(s.runs.length, 1)
+  assert.deepEqual([...s.reservations.values()], ["T055-A"])
+  assert.match(s.report(), /admission changed/)
+  assert.match(s.report(), /expires.*Unix time/)
+})
+
+test("a freed slot pulls another task before the slower worker finishes", { timeout: 2000 }, async t => {
+  let wake
+  const waiting = new Promise(resolve => { wake = resolve })
+  const s = scheduler(t, {
+    empty: "T055-A", extra: [{ story: "US1", task: "T068", paths: ["src/c"] }],
+    worker: async cwd => {
+      if (cwd.endsWith("/T002")) await waiting
+      if (cwd.endsWith("/T068")) wake()
+    },
+  })
+  await s.hooks["slice-run"]("", s.ctx)
+  assert.equal(s.runs.length, 3)
+  assert.equal(s.released.length, 1)
+  assert.deepEqual([...s.reservations.values()], ["T002", "T068"])
+  assert.ok(s.claims[2].includes("T055-A") && s.claims[2].includes("--exclude-task"))
 })
 
 test("only explicit trusted queue prompts dispatch and worker failures are reported", async t => {
@@ -150,7 +214,7 @@ test("only explicit trusted queue prompts dispatch and worker failures are repor
   assert.equal(s.runs.length, 2)
   assert.match(result.systemPrompt, /requirements policy at[\s\S]+guidance[\\/]requirements\.md/)
   assert.match(result.systemPrompt, /failed/)
-  assert.match(result.systemPrompt, /only one story at a time/)
+  assert.match(result.systemPrompt, /Serialize conflicting or exclusive integrations/)
   assert.match(result.systemPrompt, /rerun regression tests/)
 })
 
@@ -160,7 +224,8 @@ test("worker guards the model, worktree, lexical path, symlinks, shell and recur
   mkdirSync(join(cwd, "src"))
   symlinkSync(tmpdir(), join(cwd, "src", "outside"))
   process.env.SPEC_SLICES_WORKER = JSON.stringify({ cwd, provider: model.provider,
-    model: model.id, url: model.baseUrl, paths: ["src"] })
+    model: model.id, endpoint: createHash("sha256").update(model.baseUrl).digest("hex"),
+    expires: Math.floor(Date.now() / 1000) + 1800, paths: ["src"] })
   const hooks = adapter()
   delete process.env.SPEC_SLICES_WORKER
   assert.equal(hooks["slice-run"], undefined)
@@ -172,6 +237,7 @@ test("worker guards the model, worktree, lexical path, symlinks, shell and recur
   }
   assert.ok(check("bash", "src/x").block)
   assert.ok(check("edit", "src/x", { ...model, id: "other" }).block)
+  assert.ok(check("edit", "src/x", { ...model, baseUrl: "https://other.example.org" }).block)
 })
 
 

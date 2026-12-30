@@ -222,7 +222,20 @@ def check(path, raw=None, records=None):
     first_rank = min((rank[t] for t in graph), default=None)
     current = [t for t in graph if rank[t] == first_rank]
     ready = [t for t in current if not graph[t] and t not in blocked]
+    waiting = {}
+    for task, predecessors in graph.items():
+        conditions = []
+        if task in blocked:
+            conditions.append("Clear external block: " + blocked[task])
+        if predecessors:
+            conditions.append("Complete prerequisites: " + ", ".join(predecessors))
+        if rank[task] != first_rank:
+            conditions.append("Finish earlier rank starting at " + current[0])
+        if conditions:
+            waiting[task] = ". ".join(conditions)
     return dict(next=next(iter(ready), None), eligible=ready, mode=mode,
+                completed=[t for t, status in states.items() if status.lower() == "x"],
+                waiting=waiting,
                 flexible=mode == "pull" or any(t in seen for t in current),
                 blocked={t: blocked[t] for t in current if t in blocked},
                 exclusive=sorted((gates.keys() | finals | releases_set) & graph.keys()),
@@ -238,4 +251,6 @@ def queue_state(path):
     decision = schedule.single(path.parent)
     return dict(status=decision["status"], scope=str(path), open=decision["open"],
                 next=decision["next"], eligible=decision["eligible"],
+                selected=decision["selected"], active=decision["active"],
+                waiting=decision["waiting"], completed=decision["completed"],
                 reasons=decision["reasons"][:6], evidence="not-evaluated")

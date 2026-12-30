@@ -105,15 +105,21 @@ class Pull(unittest.TestCase):
             dict(story="US1", tasks=["T003", "T004"], paths=["c"], depends_on=["US3"])])))
         self.assertEqual(self.read("--task", "resume")["task"], "T002")
         self.assertEqual(self.read("--queue-state")["next"], "T002")
-        self.assertEqual(self.read("--schedule")["integration_order"], ["US2"])
+        plan = self.read("--schedule")
+        self.assertEqual(plan["integration_order"], [])
+        self.assertEqual(plan["eligible"], ["T002"])
+        with patch.dict(os.environ, SPEC_SLICES_CONTEXT=json.dumps(self.host)):
+            self.assertEqual(self.read("--schedule")["integration_order"], ["US2"])
         self.order()
         self.assertEqual(self.read("--queue-state")["status"], "blocked")
         self.invoke("--task", "resume", reject=True)
 
     def test_unknown_host_capacity_cannot_be_invented(self):
-        for changes in [dict(isolated_workers=1), dict(used=None), dict(isolated_workers=None)]:
+        for changes in [dict(used=None), dict(isolated_workers=None)]:
             os.environ["SPEC_SLICES_CONTEXT"] = json.dumps(self.host | changes)
-            self.assertEqual(self.read("--pull", "--agent-workers", 5)["workers"], 1)
+            self.assertEqual(self.read("--pull", "--agent-workers", 5)["workers"], 0)
+        os.environ["SPEC_SLICES_CONTEXT"] = json.dumps(self.host | {"isolated_workers": 1})
+        self.assertEqual(self.read("--pull", "--agent-workers", 5)["workers"], 1)
         os.environ["SPEC_SLICES_CONTEXT"] = json.dumps(self.host)
         self.assertEqual(self.read("--pull", "--agent-workers", 1)["workers"], 1)
 
@@ -194,8 +200,20 @@ class Pull(unittest.TestCase):
             self.invoke("--pull","--worker-id","a", reject=True)
         self.assertFalse(Path("state").exists())
 
+    def test_explicit_zero_pauses_grants_but_preserves_eligible_work(self):
+        self.order(mode="pull")
+        os.environ["SPEC_SLICES_CONTEXT"] = json.dumps(self.host | {"isolated_workers": 0})
+        for op in [("--pull",), ("--schedule",), ("--pull", "--worker-id", "zero")]:
+            plan = self.read(*op)
+            self.assertEqual(plan["assignments"], [])
+            self.assertEqual(plan["status"], "blocked")
+            self.assertNotIn("reservation", plan)
+            self.assertIn("T004", plan["waiting"])
+        self.assertFalse(Path("state").exists())
+        self.assertIn("T004", self.read("--check-order")["eligible"])
+
     def test_capability_snapshot_validation(self):
-        for value in (True, 0, -1, "2", 1.5):
+        for value in (True, -1, "2", 1.5):
             with self.subTest(value=value):
                 os.environ["SPEC_SLICES_CONTEXT"] = json.dumps(self.host | {"isolated_workers":value})
                 self.invoke("--pull",reject=True)

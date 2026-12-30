@@ -1,4 +1,4 @@
-# Develop a project with Pi and Spec Slices 0.6.13
+# Develop a project with Pi and Spec Slices 0.6.14
 
 Run `/slice-budget explain` before starting work. Existing projects with `limit` keep fixed mode. To use the percentage defaults, set `"budget":{"mode":"percent"}` in `.specify/spec-slices.json`. See [context budget](https://github.com/claytonfraga/spec-slices/blob/release/0.6/README.md#context-budget).
 
@@ -7,7 +7,7 @@ action and its check within that task. For example, returning a library book
 and issuing a receipt can be two units of one task. The original task still
 owns the acceptance criteria. Pi can implement the changes, run checks and
 update the queue. Spec Slices supplies the current work order and runs checks
-that the project has configured. Version 0.6.13 also applies the bundled
+that the project has configured. Version 0.6.14 also applies the bundled
 requirements policy in Spec Slices prompts, queue commands and their scheduled
 workers, linking observable criteria to sources and revision-relevant
 evidence. It does not alter unrelated Pi conversations. Its installed copy
@@ -34,7 +34,7 @@ pi --list-models
 npm dist-tag ls @claytonfraga/spec-slices
 ```
 
-For a new Pi installation, run `pi install npm:@claytonfraga/spec-slices@0.6.13`.
+For a new Pi installation, run `pi install npm:@claytonfraga/spec-slices@0.6.14`.
 If another adapter is active, keep one copy and restart Pi. With the default
 user-level npm installation, the terminal commands below use this path:
 
@@ -85,7 +85,41 @@ The adapter uses the [automatic execution order](../README.md#automatic-executio
 A single queue run checks readiness on every turn and resumes one admitted
 task at a time. A flexible group or a declared pull policy permits moving
 past an external wait. No separate order check or scheduling prompt is needed.
-Use `/slice-run` for one capacity-checked batch in a trusted workspace.
+Use `/slice-run` for isolated workers in a trusted Linux workspace with a
+clean Git root. This is a separate dispatch action. The continuous queue
+uses the current agent and does not require child workers.
+
+### Capacity, reservations and integration
+
+The dispatcher checks that the installed Pi can isolate children, then
+asks `--pull --isolated-runtime` for a preview. With a verified local model,
+the selected server supplies slot measurements. Each idle slot needs room
+for the observed input, output reserve, slice and one token of margin.
+Admission also checks server activity, two logical CPUs per worker,
+2048 MiB of available RAM per new worker and 1024 MiB of free GPU memory
+overall. These conservative limits do not predict throughput.
+
+Remote hosts can supply measured `isolated_workers` or
+`available_workers` alongside the native context. An optional project
+`max_workers` can reduce capacity. To remove a project ceiling, omit the
+field. [Configure scopes and occupancy](../README.md#adaptive-story-scheduling)
+before delegating. A missing measurement, zero vacancies or an unsafe
+workspace prevents a new worker from starting. The CLI reports reasons
+without switching the active model.
+
+Each admitted worker has its own ID, branch and temporary Git worktree.
+The child receives the chosen provider and model, restricted writes and
+no shell. Empty worktrees release capacity and the dispatcher can pull
+another task while other children run. It skips tasks already attempted
+in this run. Changed or uncertain worktrees retain their reservations for
+review. Inspect untracked files, reconcile edits and revalidate the combined
+candidate, including affected acceptance checks. Reservations expire after
+30 minutes. Renew before expiry through the coordinator with
+`--pull --worker-id ID` or stop writing. After reconciling a stopped worker,
+run `--release-worker ID` in that coordinator. Refresh the snapshot and
+pull again. No worker commits, accepts a story or deploys automatically.
+
+### Continue a queue in the current session
 
 Run `/slice-continue` while Pi is idle in a trusted project. To authorize
 the same run with an ordinary message, submit the following sentence by
@@ -248,8 +282,8 @@ If you cannot run that operation, quote the exact error or restriction.
 
 ## Queue conflicts
 
-Version 0.6.13 checks declared closure dependencies before resuming. If a conflict appears, show the user both sources and ask which order or release classification is intended. See the [offline check](https://github.com/claytonfraga/spec-slices/blob/v0.6.13/README.md#check-the-closure-order-offline).
+Version 0.6.14 checks declared closure dependencies before resuming. If a conflict appears, show the user both sources and ask which order or release classification is intended. See the [offline check](https://github.com/claytonfraga/spec-slices/blob/v0.6.14/README.md#check-the-closure-order-offline).
 
 ## TLC projects
 
-Select `--feature .specs/features/NAME` for a TLC queue. Inspect `--task resume` and honor native approvals before executing work. [TLC slicing and limits](https://github.com/claytonfraga/spec-slices/blob/v0.6.13/README.md#slice-tlc-specifications).
+Select `--feature .specs/features/NAME` for a TLC queue. Inspect `--task resume` and honor native approvals before executing work. [TLC slicing and limits](https://github.com/claytonfraga/spec-slices/blob/v0.6.14/README.md#slice-tlc-specifications).

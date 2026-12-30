@@ -59,7 +59,7 @@ class SessionBudget(unittest.TestCase):
             self.assertEqual(result["harness_reserve"], 7500)
             self.invoke("--budget", "--window", 17000, reject=True)
             self.invoke("--budget", "--model", "wrong", reject=True)
-            self.assertEqual(json.loads(self.invoke("--schedule"))["mode"], "serial")
+            self.assertEqual(json.loads(self.invoke("--schedule"))["workers"], 0)
         slices.endpoint.assert_not_called()
 
     def test_remote_pi(self):

@@ -29,7 +29,7 @@ def _file_hash(path):
         return checksum.hexdigest()
 
 
-def _revision():
+def revision():
     try:
         process = subprocess.run(["git", "rev-parse", "--verify", "HEAD"],
                                  capture_output=True, text=True, timeout=5)
@@ -52,7 +52,7 @@ class Recovery:
             "unit": args.after or packet.get("unit"),
             "evidence": args.evidence,
             "evidence_sha256": _file_hash(api.layout.safe(Path(args.evidence))) if args.evidence else None,
-            "revision": _revision(),
+            "revision": revision(),
             "definition_sha256": digest([sha256(raw).hexdigest(), packet, steps]),
             "verification_plan": config["sha256"] if config else None,
             "approval": verification.approved(feature) if args.after else None,
