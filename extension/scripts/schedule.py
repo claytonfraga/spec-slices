@@ -1,4 +1,4 @@
-"""Pull admission control for independent stories in task order."""
+"""Pull admission control for independent tasks in task order."""
 from graphlib import TopologicalSorter
 import json
 from pathlib import Path
@@ -23,6 +23,21 @@ def _scope(name):
     return Path(path.as_posix().casefold())
 
 
+_SCOPE_FIELDS = {"paths", "reads", "resources", "priority", "exclusive"}
+
+
+def _validate_scope(row, key):
+    for field in ("paths", "reads", "resources"):
+        names = task_order.ids(row.get(field, []), f"{key}/{field}")
+        for name in names:
+            if field != "resources":
+                _scope(name)
+            elif name != name.strip() or not name.isprintable():
+                raise ValueError(f"Invalid resource for {key}")
+    if type(row.get("priority", 0)) is not int or type(row.get("exclusive", False)) is not bool:
+        raise ValueError(f"Expected integer priority and boolean exclusive for {key}")
+
+
 def _policy(config, tasks):
     if not isinstance(config, dict) or type(config.get("enabled")) is not bool:
         raise ValueError("Expected a boolean enabled flag")
@@ -31,27 +46,40 @@ def _policy(config, tasks):
     if not config["enabled"]:
         return {}, 1
     limit = config.get("max_workers")
-    if type(limit) is not int or limit < 1 or not isinstance(config.get("stories"), list):
-        raise ValueError("Expected a positive max_workers and a list of stories")
+    if "max_workers" in config and (type(limit) is not int or limit < 1):
+        raise ValueError("Expected a positive max_workers")
+    if not isinstance(config.get("stories"), list):
+        raise ValueError("Expected a list of stories")
     stories = {}
     owners = {}
+    required = {"story", "tasks", "depends_on", "paths"}
     for row in config["stories"]:
-        if not isinstance(row, dict) or set(row) != {"story", "tasks", "depends_on", "paths"}:
-            raise ValueError("Expected story, tasks, depends_on and paths")
+        if (not isinstance(row, dict) or not required <= row.keys()
+                or set(row) - required - _SCOPE_FIELDS - {"task_scopes"}):
+            raise ValueError("Expected story, tasks, depends_on, paths and optional scope fields")
         key = row["story"]
         if not isinstance(key, str) or not re.fullmatch(r"[\w.-]+", key) or key in stories:
             raise ValueError("Missing or duplicate story ID")
-        for field in ("tasks", "depends_on", "paths"):
-            values = row[field]
-            if (not isinstance(values, list) or (not values and field != "depends_on")
-                    or any(not isinstance(v, str) or not v.strip() for v in values)
-                    or len(set(values)) != len(values)):
-                raise ValueError(f"Invalid {field} for {key}")
+        if not task_order.ids(row["tasks"], key + "/tasks"):
+            raise ValueError(f"Empty task list for {key}")
+        task_order.ids(row["depends_on"], key + "/depends_on")
+        _validate_scope(row, key)
+        overrides = row.get("task_scopes", {})
+        if not isinstance(overrides, dict) or not overrides.keys() <= set(row["tasks"]):
+            raise ValueError(f"Expected task_scopes for tasks in {key}")
         for task in row["tasks"]:
             if task not in tasks or task in owners:
                 raise ValueError(f"Unknown or duplicate scheduled task: {task}")
-            owners[task] = row
-        row["scope"] = [_scope(name) for name in row["paths"]]
+            override = overrides.get(task, {})
+            if not isinstance(override, dict) or set(override) - _SCOPE_FIELDS:
+                raise ValueError(f"Invalid task scope for {task}")
+            _validate_scope(override, task)
+            item = dict(story=key, paths=override.get("paths", row["paths"]),
+                        priority=override.get("priority", row.get("priority", 0)),
+                        exclusive=row.get("exclusive", False) or override.get("exclusive", False))
+            for field in ("reads", "resources"):
+                item[field] = list(dict.fromkeys(row.get(field, []) + override.get(field, [])))
+            owners[task] = item
         stories[key] = row
 
     incomplete = set()
@@ -60,8 +88,11 @@ def _policy(config, tasks):
         if key not in stories:
             raise ValueError(f"Unknown predecessor: {key}")
         row = stories[key]
-        row["blocked"] = any(dep in incomplete for dep in row["depends_on"])
-        if row["blocked"] or any(tasks[t] == " " for t in row["tasks"]):
+        predecessors = [dep for dep in row["depends_on"] if dep in incomplete]
+        if predecessors:
+            for task in row["tasks"]:
+                owners[task]["blocked"] = "Complete predecessor " + ", ".join(predecessors)
+        if predecessors or any(tasks[t] == " " for t in row["tasks"]):
             incomplete.add(key)
     return owners, limit
 
@@ -79,7 +110,7 @@ _PATH = re.compile(r"(?<![\w./:@-])(?:(?:[\w.-]+/)+[\w.-]*|[\w-]+\.[a-zA-Z]\w*)(
 _AMBIGUOUS = re.compile(r"(?<![\w./])(?:/|\.\.?/|[a-zA-Z]:[\\/])|\S+/(?:\*|\.\.\.)")
 
 
-def _discover(raw, descriptions, definitions, flexible):
+def _discover(raw, descriptions, definitions, flexible, pull):
     """Only an explicit choice of peers allows looking beyond a missing scope."""
     if _ORDER.search(raw.decode()):
         return {}, 1
@@ -117,54 +148,100 @@ def _discover(raw, descriptions, definitions, flexible):
             if flexible:
                 continue
             break
-        row = stories.setdefault(key, dict(story=key, paths=[], scope=[], blocked=False))
+        row = stories.setdefault(task if pull else key, dict(story=key, paths=[]))
         for path in paths:
             if path not in row["paths"]:
-                row["scope"].append(_scope(path))
+                _scope(path)
                 row["paths"].append(path)
         owners[task] = row
-    return owners, max(1, len(stories))
+    return owners, None
 
 
-def _capacity(capacity, used, reserve, slots, metrics, hardware, model, reasons, slice_budget):
-    # Conservative headroom for local jobs, not a benchmark or memory reservation.
-    values = (capacity, used, reserve)
-    if (not isinstance(model, str) or not model.strip() or
-            any(type(n) is not int or n < 0 for n in values) or not reserve):
-        reasons.append("Unknown model or context budget")
-        return 1
-    if not isinstance(metrics, dict) or any(
-            type(metrics.get(k)) is not int or metrics[k] != 0 for k in ("processing", "deferred")):
-        reasons.append("Server activity or queue is nonzero or unknown")
-        return 1
-    if not isinstance(slots, list) or any(
-            not isinstance(s, dict) or s.get("is_processing") is not False
+def local_capacity(slots, metrics, hardware, required, reasons):
+    """Return a total ceiling, observed occupancy and free memory headroom."""
+    if (not isinstance(metrics, dict) or any(type(metrics.get(k)) is not int or metrics[k] < 0
+                                             for k in ("processing", "deferred"))
+            or metrics["deferred"]):
+        reasons.append("Wait for valid processing metrics and an empty server queue")
+        return None
+    if not isinstance(slots, list) or not slots or any(
+            not isinstance(s, dict) or type(s.get("is_processing")) is not bool
             or type(s.get("n_ctx")) is not int for s in slots):
-        reasons.append("Busy or unknown slots")
-        return 1
-    # Without explicit slot pinning each worker must fit the smallest slot.
-    if len(slots) < 2 or min(capacity, min(s["n_ctx"] for s in slots)) <= used + reserve + slice_budget:
-        reasons.append("Insufficient idle slots or per-slot context")
-        return 1
+        reasons.append("No verified server slots")
+        return None
+    busy = sum(s["is_processing"] for s in slots)
+    if busy != metrics["processing"]:
+        reasons.append("Inconsistent server occupancy. Refresh slots and metrics")
+        return None
+    # Without explicit pinning, each worker must fit the smallest idle slot.
+    if any(s["n_ctx"] <= required for s in slots if not s["is_processing"]):
+        reasons.append("Insufficient idle slot context. Reduce usage or slice size")
+        return None
     if not isinstance(hardware, dict) or any(
             type(hardware.get(k)) is not int or hardware[k] <= 0
             for k in ("cpu", "available_mib", "gpu_free_mib")):
-        reasons.append("Unknown or exhausted hardware resources")
-        return 1
+        reasons.append("Verify CPU, RAM and GPU headroom")
+        return None
     if hardware["gpu_free_mib"] < 1024:
-        reasons.append("Less than 1024 MiB GPU headroom")
-        return 1
-    workers = min(len(slots), hardware["cpu"] // 2, hardware["available_mib"] // 2048)
-    if workers < 2:
-        reasons.append("Insufficient CPU or RAM for parallel workers")
-    return max(1, workers)
+        reasons.append("Wait for at least 1024 MiB of GPU headroom")
+        return None
+    return min(len(slots), hardware["cpu"] // 2), busy, hardware["available_mib"] // 2048
+
+
+def _capacity(capacity, used, reserve, slice_budget, model, slots, metrics, hardware,
+              local, isolated, available, occupied, infrastructure, caller, limit, active, granted, reasons):
+    """Totals include workers already running. Free observations exclude them."""
+    for n in (isolated, available, occupied, infrastructure, caller):
+        if n is not None and (type(n) is not int or n < 0):
+            raise ValueError("Expected nonnegative worker counts")
+    ceilings = {"caller": caller, "infrastructure": infrastructure, "isolated_workers": isolated}
+    local = local or bool(slots or metrics or hardware)
+    missing = [key for key, value in (("window", capacity), ("used", used), ("reserve", reserve),
+                                      ("slice_budget", slice_budget))
+               if type(value) is not int or value < (0 if key == "used" else 1)]
+    if not isinstance(model, str) or not model.strip():
+        missing.append("model")
+    if isolated is None and available is None and not (local and caller is not None):
+        missing.append("isolated_workers or available_workers")
+    if missing:
+        reasons.append("Provide valid " + ", ".join(missing))
+        return 0, 0
+    required = used + reserve + slice_budget
+    if capacity <= required:
+        reasons.append("Insufficient per-worker context. Reduce usage or slice size")
+        return 0, 0
+    # An unchanged host report cannot prove another free slot. Only subtract
+    # leases granted against that report; refreshed counts already include them.
+    busy = max(active, (occupied or 0) + granted)
+    if available is not None:
+        available = max(0, available - granted)
+    free_limits = {"available_workers": available}
+    if limit is not None:
+        # Other projects can occupy the host without consuming this feature's WIP.
+        free_limits["max_workers"] = max(0, limit - active)
+    if local:
+        observed = local_capacity(slots, metrics, hardware, required, reasons)
+        if observed is None:
+            return 0, 0
+        ceilings["server slots / CPU"], processing, ram = observed
+        free_limits["available RAM"] = max(0, ram - granted)
+        busy = max(busy, processing + granted)
+    # A free-only report proves exactly that many additional slots.
+    if isolated is None and available is not None:
+        ceilings["observed isolated workers"] = busy + available
+    total = min(n for n in ceilings.values() if n is not None)
+    free = min([max(0, total - busy)] + [n for n in free_limits.values() if n is not None])
+    bounds = [name for name, n in ceilings.items() if n == total and free == max(0, total - busy)]
+    bounds.extend(name for name, n in free_limits.items() if n == free)
+    reasons.append(f"{free} free workers ({busy} occupied on host), limited by " + ", ".join(bounds))
+    return min(total, limit) if limit is not None else total, free
 
 
 def _read(path):
     return path.read_bytes() if layout.safe(path).exists() else None
 
 
-def _candidates(folder, raw, records, order, content, definitions, reasons):
+def _candidates(folder, raw, records, order, content, definitions, reasons, waiting):
     tasks, labels, descriptions = {}, {}, {}
     for task, status, start, end in records:
         if task in tasks:
@@ -180,12 +257,13 @@ def _candidates(folder, raw, records, order, content, definitions, reasons):
         raise ValueError("No recognized tasks in " + str(folder / "tasks.md"))
 
     flexible = bool(order and order["flexible"])
+    pull = bool(order and order["mode"] == "pull")
     eligible = order["eligible"] if order else list(descriptions)
     if order:
-        reasons.extend(f"Blocked {t}: {why[:160]}" for t, why in order["blocked"].items())
+        waiting.update(order.get("waiting", order["blocked"]))
     if content is None:
         visible = {t: descriptions[t] for t in eligible}
-        owners, limit = _discover(raw, visible, definitions, flexible)
+        owners, limit = _discover(raw, visible, definitions, flexible, pull)
     else:
         owners, limit = _policy(json.loads(content, object_pairs_hook=task_order.unique), tasks)
         for task, row in owners.items():
@@ -194,77 +272,106 @@ def _candidates(folder, raw, records, order, content, definitions, reasons):
                 raise ValueError("Story conflicts with task label")
     started = {owners[t]["story"] if t in owners else labels.get(t)
                for t, status in tasks.items() if status.lower() == "x"}
-    blocked_stories = {row["story"] for row in owners.values() if row["blocked"]}
-    seen = set()
-    candidates = {}
-    identities = {}
+    blocked = {row["story"]: row["blocked"] for row in owners.values() if row.get("blocked")}
+    candidates, identities, ranks = {}, {}, {}
+    first_unknown = {}
     for task in eligible:
-        row = owners.get(task)
-        story = row["story"] if row else labels.get(task, task)
-        if story in blocked_stories:
-            reasons.append(f"Incomplete predecessor for {story}")
+        row = owners.get(task, {})
+        story = row.get("story", labels.get(task, task))
+        if story in blocked:
+            waiting[task] = blocked[story]
             if flexible:
                 continue
             break
-        if flexible and story in seen:
-            continue
-        seen.add(story)
-        exclusive = order and task in order["exclusive"]
-        if not row:
-            reasons.append(f"Exclusive unmapped task {task}")
-        item = dict(story=story,
-                    task=task, paths=row["paths"] if row and not exclusive else [])
+        item = dict(story=story, task=task, paths=row.get("paths", []))
+        for field in ("reads", "resources", "exclusive"):
+            if row.get(field):
+                item[field] = row[field]
+        if order and task in order["exclusive"]:
+            item["exclusive"] = True
+        if not item["paths"]:
+            reasons.append(f"Exclusive task {task}: unknown write scope")
         candidates[task] = item
         identities[task] = leases.identity(item, descriptions[task], definitions.get(task))
+        # Keep an earlier unknown scope ahead of later work from its own story.
+        unknown = first_unknown.setdefault(story, not item["paths"])
+        ranks[task] = (-row.get("priority", 0), unknown, story not in started)
         if not flexible and not item["paths"]:
             break
     if flexible:
-        # Stable ties keep the document's priority within each class.
-        keys = sorted(candidates, key=lambda t: (not candidates[t]["paths"],
-                                                 candidates[t]["story"] not in started))
-        candidates = {t: candidates[t] for t in keys}
-    return candidates, identities, limit, len(descriptions)
+        candidates = {t: candidates[t] for t in sorted(candidates, key=ranks.get)}
+    for task in descriptions:
+        if task not in candidates:
+            waiting.setdefault(task, "Wait for earlier work in queue order")
+    return candidates, identities, limit, tasks
 
 
-def _admit(candidates, active, limit, flexible, reasons):
-    assignments = []
-    occupied = []
-    seen = set()
-    for task in active:
-        item = candidates[task]
-        if not item["paths"]:
-            reasons.append(f"Exclusive task {task} in progress")
-            return []
-        seen.add(item["story"])
-        occupied.extend(_scope(p) for p in item["paths"])
-    if len(active) >= limit:
-        reasons.append("Worker limit reached")
-        return []
+def _conflict(item, other, pull, paths):
+    if not pull and item["story"] == other["story"]:
+        return "same story outside pull mode"
+    if any(x.get("exclusive") or not x["paths"] for x in (item, other)):
+        return "exclusive operation or unknown write scope"
+    shared = {r.casefold() for r in other.get("resources", [])}
+    for resource in item.get("resources", []):
+        if resource.casefold() in shared:
+            return f"resource {resource}"
+    for left, right in ((item, other), (other, item)):
+        for path in left["paths"]:
+            a = paths[path]
+            for name in [*right["paths"], *right.get("reads", [])]:
+                b = paths[name]
+                if a == b or a in b.parents or b in a.parents:
+                    return f"overlapping paths {path} and {name}"
+    return None
+
+
+def _admit(candidates, live, free, order, waiting, exclude, take):
+    """Check active reservations first, then build a mutually compatible batch."""
+    pull = bool(order and order["mode"] == "pull")
+    flexible = bool(order and order["flexible"])
+    # Resolve each path once per snapshot, independently of the number of pairs.
+    names = {name for item in candidates.values() for field in ("paths", "reads")
+             for name in item.get(field, [])}
+    paths = {name: _scope(name) for name in names}
+    eligible, selected = [], []
+    barrier = None
     for task, item in candidates.items():
-        if item["story"] in seen:
+        if task in live:
             continue
-        if not item["paths"]:
-            if not assignments and not active:
-                assignments.append(item)
-            break
-        scope = [_scope(p) for p in item["paths"]]
-        if any(a == b or a in b.parents or b in a.parents for a in occupied for b in scope):
-            reasons.append(f"Overlapping paths at {item['story']}")
-            if flexible:
-                continue
-            break
-        assignments.append(item)
-        seen.add(item["story"])
-        occupied.extend(scope)
-        if len(assignments) + len(active) >= limit:
-            break
-    return assignments
+        if barrier:
+            waiting[task] = f"Wait for {barrier} in queue order"
+            continue
+        if task in exclude:
+            waiting[task] = "Excluded for this run. Retry after review"
+            if not flexible:
+                barrier = task
+            continue
+        for other in [*live, *selected]:
+            reason = _conflict(item, candidates[other], pull, paths)
+            if reason:
+                waiting[task] = f"Wait for {other}: {reason}"
+                if other in selected:
+                    eligible.append(task)
+                if not flexible and item["story"] != candidates[other]["story"]:
+                    barrier = task
+                break
+        else:
+            eligible.append(task)
+            if len(selected) >= free:
+                waiting[task] = "Pull again when worker capacity is available"
+            elif len(selected) < take:
+                selected.append(task)
+    return eligible, selected
 
 
 def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
          slots: list, metrics: dict, hardware: dict, model: str, *, slice_budget=1800,
-         caller=None, isolated=None, worker=None, claim=False, snapshot=None, validate=None) -> dict:
+         caller=None, isolated=None, available=None, occupied=None, infrastructure=None,
+         local=False, worker=None, claim=False, snapshot=None, validate=None,
+         exclude=(), preview=False) -> dict:
     """Run order, readiness, isolation, WIP and optional reservation as one operation."""
+    if claim and (not worker or preview):
+        raise ValueError("A reservation requires a worker and live capacity")
     path = folder / "tasks.md"
     if snapshot is None:
         raw = layout.read(path)
@@ -277,59 +384,62 @@ def plan(folder: Path, capacity: int, used: int | None, reserve: int | None,
     definitions = json.loads(unit_data, object_pairs_hook=task_order.unique) if unit_data is not None else {}
     if not isinstance(definitions, dict):
         raise ValueError("Expected a mapping from task IDs to units")
-    reasons = []
-    candidates, identities, limit, opened = _candidates(
-        folder, raw, records, order, content, definitions, reasons)
-    if caller == 1 or limit == 1:
-        limit = 1
-        reasons.append("Policy, scopes or caller allow one worker")
-    elif isolated is not None:
-        if used is None or not reserve or capacity <= used + reserve + slice_budget:
-            reasons.append("Unknown or insufficient per-worker context")
-            limit = 1
-        else:
-            limit = min(limit, isolated)
-    else:
-        limit = min(limit, _capacity(capacity, used, reserve, slots, metrics, hardware, model, reasons, slice_budget))
-    if caller and caller < limit:
-        reasons.append("Limited by caller worker capacity")
-        limit = caller
-
-    rows = leases.active(folder)
-    states = {t: status for t, status, _, _ in records}
-    rows = {k: v for k, v in rows.items() if states.get(v["task"]) not in ("x", "X", "~")}
+    reasons, waiting = [], {}
+    candidates, identities, limit, states = _candidates(
+        folder, raw, records, order, content, definitions, reasons, waiting)
+    opened = sum(status == " " for status in states.values())
+    rows = {k: v for k, v in leases.active(folder).items()
+            if states.get(v["task"]) not in ("x", "X", "~")}
     live = [v["task"] for v in rows.values()]
     if worker and not claim and worker not in rows:
         raise ValueError("Missing or expired worker reservation. Pull again.")
-    if any(identities.get(row["task"]) != row["identity"] for row in rows.values()):
-        reasons.append("Reserved task changed or became ineligible. Reconcile before releasing.")
-        assignments = []
-    elif worker in rows:
-        assignments = [candidates[rows[worker]["task"]]]
+    processing = metrics.get("processing") if isinstance(metrics, dict) else None
+    observation = leases.identity(occupied, available, processing)
+    granted = sum(row.get("observation") == observation for row in rows.values())
+    if preview:
+        # An offline reader may inspect one task, never authorize another worker.
+        total, free = 1, int(not live)
     else:
-        assignments = _admit(candidates, live, limit, bool(order and order["flexible"]), reasons)
-    if claim:
-        assignments = assignments[:1]
+        total, free = _capacity(capacity, used, reserve, slice_budget, model, slots, metrics,
+                                hardware, local, isolated, available, occupied, infrastructure,
+                                caller, limit, len(live), granted, reasons)
+    revision = leases.revision() if rows or claim else None
+    if any(identities.get(row["task"]) != row["identity"] or
+           not leases.current(folder, row, candidates[row["task"]], revision) for row in rows.values()):
+        issue = "Reserved task changed or became ineligible. Reconcile before releasing."
+        reasons.append(issue)
+        waiting.update(dict.fromkeys(candidates, issue))
+        eligible, selected = [], []
+    else:
+        take = 0 if worker in rows else 1 if claim else free
+        eligible, selected = _admit(candidates, live, free, order, waiting, exclude, take)
+        if worker in rows:
+            selected = [rows[worker]["task"]]
+        if preview and not order:
+            eligible = selected
     if not opened:
         reasons.append("No open task")
+    if validate:
+        validate()
     if (_read(units_file) != unit_data or _read(policy) != content or layout.read(path) != raw
             or task_order.check(path, raw, records) != order):
         raise ValueError("Schedule or tasks changed, retry")
-    if validate:
-        validate()
-    first = assignments[0]["task"] if assignments else None
+    first = next(iter(selected), None)
     status = "ready" if first else "blocked" if opened else "complete"
-    eligible = [item["task"] for item in assignments]
-    if not live and not claim and order:
-        eligible = list(candidates)
-    result = dict(mode="parallel" if len(assignments) > 1 else "serial", status=status,
+    reasons.extend(f"{t}: {why[:160]}" for t, why in waiting.items())
+    result = dict(mode="parallel" if len(selected) > 1 else "serial", status=status,
                   scope=str(path), open=opened, next=first, eligible=eligible,
-                  workers=len(assignments), assignments=assignments, active=live, reasons=reasons)
+                  workers=len(selected), assignments=[candidates[t] for t in selected],
+                  active=live, reasons=reasons, selected=selected, waiting=waiting,
+                  completed=[t for t, state in states.items() if state.lower() == "x"],
+                  capacity=total, available=free)
     if claim and first:
-        result["reservation"] = leases.reserve(folder, rows, worker, first, identities[first])
+        result["reservation"] = leases.reserve(folder, rows, worker, first, identities[first], revision, observation)
+        if first not in live:
+            live.append(first)
     return result
 
 
 def single(folder, *, snapshot=None, worker=None):
-    """An ordinary resume needs one slot and never launches or reserves workers."""
-    return plan(folder, 0, None, None, [], {}, {}, "", caller=1, snapshot=snapshot, worker=worker)
+    """Preview one item or resume an existing lease without claiming capacity."""
+    return plan(folder, 0, None, None, [], {}, {}, "", preview=True, snapshot=snapshot, worker=worker)

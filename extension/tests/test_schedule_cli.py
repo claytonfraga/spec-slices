@@ -23,7 +23,8 @@ class SchedulingCLI(unittest.TestCase):
     def test_auto_without_policy_and_caller_cap(self):
         original = self.tasks.read_bytes()
         with patch("scripts.resources.collect", return_value=self.data):
-            self.assertEqual(json.loads(self.invoke(*self.args))["workers"], 1)
+            self.assertEqual(json.loads(self.invoke(*self.args))["workers"], 0)
+            self.assertEqual(json.loads(self.invoke(*self.args, "--isolated-runtime"))["workers"], 2)
             result = json.loads(self.invoke(*self.args, "--agent-workers", 2))
             self.assertEqual(result["integration_order"], ["US1", "US2"])
             self.assertEqual(result["mode"], "parallel")
@@ -33,6 +34,8 @@ class SchedulingCLI(unittest.TestCase):
 
     def test_unavailable_and_invalid_options(self):
         with patch("scripts.resources.collect", side_effect=OSError()):
-            self.assertEqual(json.loads(self.invoke(*self.args, "--agent-workers", 2))["mode"], "serial")
-        self.invoke("--schedule", "--agent-workers", 0, reject=True)
+            self.assertEqual(json.loads(self.invoke(*self.args, "--agent-workers", 2))["workers"], 0)
+        self.invoke("--schedule", "--agent-workers", -1, reject=True)
+        self.invoke("--budget", "--isolated-runtime", reject=True)
+        self.invoke("--queue-state", "--exclude-task", "T001", reject=True)
         self.invoke("--task", "next", "--agent-workers", 2, reject=True)

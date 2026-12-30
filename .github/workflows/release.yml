@@ -43,8 +43,10 @@ jobs:
           fi
       - name: Run Python and Pi tests
         run: |
-          python3 -m pip install -r extension/requirements.txt
+          python3 -m pip install -r extension/requirements.txt jsonschema==4.25.1
           PYTHONPATH=extension python3 -B -m unittest discover -s extension/tests
+          python3 -B extension/tests/check_schemas.py
+          python3 -B experiments/adaptive_pull.py .
           node --test extension/tests/pi.test.mjs
           python3 -B extension/tests/corpus.py
           python3 -B extension/tests/portability.py
@@ -61,6 +63,7 @@ jobs:
       - name: Verify continuous work in the real Pi lifecycle
         run: |
           npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-continuity-live.mjs
+          npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-adaptive-live.mjs
           for scenario in --pull --stalled --length --provider-error --abort; do
             npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-continuity-live.mjs "$scenario"
           done

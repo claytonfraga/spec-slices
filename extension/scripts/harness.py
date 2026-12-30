@@ -11,6 +11,8 @@ from pathlib import Path
 import subprocess
 from urllib.parse import urlsplit
 
+MissingContext = session.MissingContext
+
 
 def local_url(url):
     if not isinstance(url, str):
@@ -75,6 +77,7 @@ def apply(args):
     args.portable = False
     args.tokenizer = "llama-server"
     args.refresh = None
+    args.workers = {}
     args.effort = None
     target = options.get("harness")
     codex_id = os.getenv("CODEX_THREAD_ID") or os.getenv("CODEX_SESSION_ID")
@@ -82,16 +85,17 @@ def apply(args):
     if active and not isinstance(pi, dict):
         raise ValueError("Invalid Pi session")
     # A nested Codex gets a new thread ID. Pi records the parent it inherited.
-    if active and (not codex_id or pi.get("parentCodex", codex_id) == codex_id):
-        info = pi
+    native_pi = active and (not codex_id or pi.get("parentCodex", codex_id) == codex_id)
+    if native_pi:
+        args.refresh = lambda: session.native(json.loads(os.environ["SPEC_SLICES_PI"]), "Pi")
     elif codex_id:
-        args.refresh = session.codex
+        args.refresh = lambda: session.native(session.codex(), "Codex")
     elif "SPEC_SLICES_CONTEXT" in os.environ or "SPEC_SLICES_CONTEXT_FILE" in os.environ:
         args.refresh = session.snapshot
-    elif target == "pi":
+    elif target == "pi" and not args.schedule:
         info = configured()
-    elif target == "codex":
-        args.refresh = session.codex
+    elif target in ("pi", "codex"):
+        raise MissingContext(f"No active {target} session")
     elif args.url:
         return
     elif args.model and args.window is not None and not os.getenv("SPEC_SLICES_URL"):
@@ -102,11 +106,13 @@ def apply(args):
         args.url = os.getenv("SPEC_SLICES_URL")
         return
     else:
-        raise ValueError("No active model context. Supply SPEC_SLICES_CONTEXT, "
-                         "SPEC_SLICES_CONTEXT_FILE, --model and --window, or --url")
+        raise MissingContext("No active model context. Supply SPEC_SLICES_CONTEXT, "
+                             "SPEC_SLICES_CONTEXT_FILE, --model and --window, or --url")
     if args.refresh:
         info = args.refresh()
         args.snapshot = info
+        args.workers = session.workers(info)
+    if args.refresh and not native_pi:
         name = info.get("harness", "generic")
         if not isinstance(name, str) or not name.strip():
             raise ValueError("Invalid harness name")
@@ -118,7 +124,7 @@ def apply(args):
         if not isinstance(info, dict):
             raise ValueError("Invalid Pi session")
         args.origin = "Pi session" if active else "Pi settings"
-        url = info.get("url")
+        url = info.get("url", "")
         if url == "" or (isinstance(url, str) and url.startswith("https://")):
             args.portable = True
         else:
@@ -126,7 +132,11 @@ def apply(args):
     args.effort = info.get("effort")
     if args.effort is not None and not isinstance(args.effort, str):
         raise ValueError("Invalid reasoning effort")
+    if args.refresh == session.snapshot and args.workers and args.model and args.window is not None:
+        info = {"model": args.model, "window": args.window, **info}
     model = info.get("model")
+    if model is None or info.get("window") is None:
+        raise MissingContext("Missing active harness model or context window")
     if not isinstance(model, str) or not model.strip() or (args.model and args.model != model):
         raise ValueError("Missing or mismatched harness model")
     window, output = info.get("window"), info.get("output")
@@ -138,8 +148,8 @@ def apply(args):
     args.model = model
     args.window = window if args.window is None else min(window, args.window)
     args.capacity = window
-    if not args.portable and not args.refresh and output is None:
-        raise ValueError("Missing Pi output limit")
+    if not args.portable and (native_pi or not args.refresh) and output is None:
+        raise MissingContext("Missing Pi output limit")
     args.harness_floor = max((output or 0) + args.policy["safety_margin_tokens"], reserve)
     if args.used is not None and args.used < 0:
         raise ValueError("Invalid usage")

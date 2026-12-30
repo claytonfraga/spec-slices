@@ -3,46 +3,102 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
+import subprocess
 from tempfile import NamedTemporaryFile
 import time
 
 if __package__:
     from . import verification
+    from .recovery import revision
 else:
     import verification
+    from recovery import revision
 
 TTL = 1800
 
 
+def _digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
 def identity(assignment, description, steps):
-    data = json.dumps([assignment, description, steps], sort_keys=True).encode()
-    return hashlib.sha256(data).hexdigest()
+    return _digest([assignment, description, steps])
+
+
+def _checks(folder, task):
+    plan = verification.plan(folder)
+    checks = {key: commands for key, commands in (plan or {}).get("units", {}).items()
+              if key.partition(".")[0] == task}
+    return checks, _digest(checks) if checks else None
+
+
+def current(folder, row, assignment, head):
+    """Allow unrelated commits without silently rebasing work onto a changed input."""
+    checks, digest = _checks(folder, row["task"])
+    if row.get("checks_sha256") != digest:
+        return False
+    base = row.get("revision")
+    if base == head:
+        return True
+    if not base or not head or not assignment["paths"]:
+        return False
+    paths = set(assignment["paths"]) | set(assignment.get("reads", []))
+    for commands in checks.values():
+        for command in commands:
+            paths.update(command.get("inputs", []))
+            if "criterion" in command:
+                paths.add(command["criterion"]["source"])
+    try:
+        result = subprocess.run(["git", "diff", "--quiet", "--no-ext-diff", "--no-textconv",
+                                 base, head, "--", *(":(literal,icase)" + p.rstrip("/") for p in paths)],
+                                capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
+
+
+def _unique(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate reservation key")
+    return result
 
 
 def active(folder):
+    """Filter expired leases in memory. Previews never write or create state."""
     path = verification.state_directory(folder, create=False) / "workers.json"
-    if path.is_symlink():
+    if path.is_symlink() or path.exists() and not path.is_file():
         raise ValueError("Unsafe reservation file")
     if not path.exists():
         return {}
-    rows = json.loads(path.read_bytes())
+    rows = json.loads(path.read_bytes(), object_pairs_hook=_unique)
     if not isinstance(rows, dict) or any(
             not isinstance(row, dict) or type(row.get("expires")) is not int or
-            not isinstance(row.get("task"), str) or not isinstance(row.get("identity"), str)
+            not isinstance(row.get("task"), str) or not isinstance(row.get("identity"), str) or
+            row.get("revision") is not None and (
+                not isinstance(row["revision"], str) or
+                not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", row["revision"]))
             for row in rows.values()):
         raise ValueError("Invalid reservation data")
     now = time.time()
-    return {key: row for key, row in rows.items() if row["expires"] > now}
+    live = {key: row for key, row in rows.items() if row["expires"] > now}
+    if len({row["task"] for row in live.values()}) != len(live):
+        raise ValueError("Multiple workers reserved the same task")
+    return live
 
 
 def save(folder, rows):
     if os.name != "posix":
         raise ValueError("Reservations require workspace locking on this platform")
     path = verification.state_directory(folder, create=True) / "workers.json"
-    with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-        temporary = Path(stream.name)
-        stream.write(json.dumps(rows).encode())
+    stream = NamedTemporaryFile(dir=path.parent, delete=False)
+    temporary = Path(stream.name)
     try:
+        with stream:
+            stream.write(json.dumps(rows).encode())
+            stream.flush()
+            os.fsync(stream.fileno())
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
@@ -56,8 +112,26 @@ def release(folder, worker):
     return dict(released=old["task"] if old else None)
 
 
-def reserve(folder, rows, worker, task, digest):
-    expires = int(time.time()) + TTL
-    rows[worker] = dict(task=task, identity=digest, expires=expires)
-    save(folder, rows)
+def reserve(folder, rows, worker, task, digest, head=None, observation=None):
+    if any(row["task"] == task and owner != worker for owner, row in rows.items()):
+        raise ValueError("Task already reserved")
+    previous = rows.get(worker)
+    if previous and (previous["task"] != task or previous["identity"] != digest):
+        raise ValueError("Reconcile the previous reservation before pulling again")
+    _, checks = _checks(folder, task)
+    if revision() != head or (previous and previous.get("checks_sha256") != checks):
+        raise ValueError("Revision or verification plan changed, retry")
+    now = time.time()
+    if previous and previous["expires"] <= now:
+        raise ValueError("Worker reservation expired, retry")
+    expires = int(now) + TTL
+    row = dict(task=task, identity=digest, expires=expires, revision=head)
+    # Renewal does not consume another free slot in a later observation.
+    if previous:
+        observation = previous.get("observation")
+    if observation is not None:
+        row["observation"] = observation
+    if checks:
+        row["checks_sha256"] = checks
+    save(folder, {**rows, worker: row})
     return dict(worker=worker, expires=expires)

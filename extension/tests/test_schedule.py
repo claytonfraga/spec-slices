@@ -28,7 +28,7 @@ class StorySchedule(unittest.TestCase):
         self.slots = [dict(is_processing=False, n_ctx=8192) for _ in range(3)]
         self.hardware = dict(cpu=8, available_mib=16384, gpu_free_mib=2048)
         self.inputs = dict(capacity=8192, used=1024, reserve=2048, slots=self.slots,
-                           metrics=dict(processing=0, deferred=0), hardware=self.hardware, model="local")
+                           metrics=dict(processing=0, deferred=0), hardware=self.hardware, model="local", caller=3)
 
     def run_plan(self, **config):
         self.policy.write_text(json.dumps(dict(enabled=True, max_workers=3, stories=self.rows) | config))
@@ -107,6 +107,11 @@ class StorySchedule(unittest.TestCase):
                 self.assertEqual(result["mode"], "serial")
                 self.assertTrue(result["reasons"])
         self.slots[0]["is_processing"] = True
+        self.assertEqual(self.run_plan()["workers"], 0)
+        self.inputs["metrics"]["processing"] = 1
+        self.assertEqual(self.run_plan()["workers"], 2)
+        self.inputs["metrics"]["processing"] = 2
+        self.slots[1]["is_processing"] = True
         self.assertEqual(self.run_plan()["workers"], 1)
 
     def test_automatic_scope_without_manifest_or_parallel_marker(self):

@@ -135,4 +135,29 @@ class Closure(TestCase):
         self.invoke("--check-order",reject=True)
 
 
+
+    def test_explain_external_wait_and_transitive_dependencies_without_acceptance(self):
+        self.tasks.write_text("- [ ] T132 [US34] src/a.py\n- [ ] T068 [US34] src/b.py\n"
+                              "- [ ] T075 [US23] src/c.py\n- [x] T076 [US23] done\n"
+                              "- [ ] T077 [US34] Accept\n- [ ] T078 Publish\n")
+        self.write(mode="pull", blocked={"T132": "waiting for design"},
+                   requires={"T068": ["T132"]},
+                   gates={"T077": {"story": "US34", "release": ["T078"]}})
+        before = self.snapshot()
+        for option in ("--check-order", "--queue-state"):
+            info = json.loads(self.invoke(option))
+            self.assertEqual(info["next"], "T075")
+            self.assertEqual(info["completed"], ["T076"])
+            self.assertIn("design", info["waiting"]["T132"])
+            self.assertIn("T132", info["waiting"]["T068"])
+            self.assertIn("T068", info["waiting"]["T077"])
+            self.assertIn("T077", info["waiting"]["T078"])
+            self.assertEqual(info["evidence"], "not-evaluated")
+        self.assertEqual(before, self.snapshot())
+
+    def test_strict_order_explains_later_rank(self):
+        self.write(mode="strict")
+        self.assertIn("T001", self.check()["waiting"]["T002"])
+
+
 del _Base

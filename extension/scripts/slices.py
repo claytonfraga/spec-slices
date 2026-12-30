@@ -226,6 +226,78 @@ def discover(url, requested):
     return url, endpoint(url, requested)
 
 
+def schedule_queue(args, folder, progress):
+    if __package__:
+        from . import resources, schedule
+    else:
+        import resources, schedule
+
+    model, window, slots, metrics, hardware = "", 0, [], {}, {}
+    server_window = None
+    resolved = issue = None
+    local = False
+    try:
+        harness.apply(args)
+    except harness.MissingContext as exc:
+        issue = str(exc)
+    else:
+        local = not args.portable
+        if not local:
+            model, window = args.model, args.capacity
+        else:
+            try:
+                if args.origin == "llama-server":
+                    url, (model, window, _) = discover(args.url, args.model)
+                else:
+                    url = args.url
+                    model, window, _ = endpoint(url, args.model, pi_local=True)
+                server_window = window
+                slots, metrics, hardware = resources.collect(url)
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+                issue = f"Cannot verify selected local model or capacity ({type(exc).__name__})"
+        if window:
+            try:
+                resolved = budget.report(args, window, progress)
+            except budget.ContextPressure as exc:
+                issue = str(exc)
+                resolved = dict(exc.context, limiting_factor="insufficient", slice_budget=0)
+            window = resolved["effective_ctx"]
+
+    def validate_capacity():
+        if not issue and args.refresh and args.refresh() != args.snapshot:
+            raise ValueError("Host context changed. Retry with a fresh measurement")
+        if local and args.worker_id and resolved and not issue and args.used is not None:
+            required = args.used + resolved["reserve_budget"] + resolved["slice_budget"]
+            observed = schedule.local_capacity(slots, metrics, hardware, required, [])
+            if observed is not None:
+                current = endpoint(url, model, pi_local=args.origin != "llama-server")[:2]
+                fresh = schedule.local_capacity(*resources.collect(url), required, [])
+                if current != (model, server_window) or fresh != observed:
+                    raise ValueError("Local model or capacity changed. Retry with a fresh measurement")
+
+    telemetry = args.workers.copy()
+    if args.agent_workers is not None:
+        telemetry["agent_workers"] = args.agent_workers
+    isolated = telemetry.get("isolated_workers")
+    if local and args.isolated_runtime and isolated is None:
+        isolated = len(slots)
+        telemetry["isolated_workers"] = isolated
+    decision = schedule.plan(
+        folder, window, args.used, resolved["reserve_budget"] if resolved and not issue else None,
+        slots, metrics, hardware, model, slice_budget=resolved["slice_budget"] if resolved else 0,
+        caller=args.agent_workers, local=local, isolated=isolated,
+        available=telemetry.get("available_workers"), occupied=telemetry.get("occupied_workers"),
+        infrastructure=telemetry.get("infrastructure_workers"), exclude=args.exclude_task,
+        worker=args.worker_id, claim=bool(args.worker_id), validate=validate_capacity)
+    if issue:
+        decision["reasons"].append(issue)
+    decision["integration_order"] = [row["story"] for row in decision["assignments"]]
+    decision.update(model=model, window=window, slots=len(slots), hardware=hardware,
+                    metrics=metrics, budget=resolved, harness=args.origin if model else None,
+                    telemetry=telemetry)
+    return decision
+
+
 def main():
     with layout.workspace_lock():
         execute()
@@ -255,11 +327,15 @@ def execute():
     actions.add_argument("--budget", action="store_true", help="show the resolved per-slot token budget")
     parser.add_argument("--explain", action="store_true", help="explain --budget")
     actions.add_argument("--schedule", action="store_true",
-                         help="plan a bounded batch of independent stories without launching workers")
+                         help="plan independent tasks without launching workers")
     actions.add_argument("--pull", action="store_true", help="select ready work and optionally reserve one task")
     actions.add_argument("--release-worker", metavar="ID", help="release a local worker reservation")
     parser.add_argument("--worker-id", help="unique local worker identity for pull or reserved resume")
-    parser.add_argument("--agent-workers", type=int, help="available isolated workers in the calling agent")
+    parser.add_argument("--agent-workers", type=int, help="optional total worker ceiling, including zero")
+    parser.add_argument("--isolated-runtime", action="store_true",
+                        help="caller can isolate workers for measured local server slots")
+    parser.add_argument("--exclude-task", action="append", default=[],
+                        help="skip this task for this pull only (repeatable)")
     actions.add_argument("--task", help="show a task or one unit, e.g. next, resume, T010 or T010.2")
     actions.add_argument("--check-order", action="store_true", help="check closure dependencies offline")
     actions.add_argument("--queue-state", action="store_true", help="read queue state without context or verification")
@@ -308,8 +384,10 @@ def execute():
         parser.error("--explain requires --budget")
     if args.budget and args.find is not None:
         parser.error("--budget cannot search sources")
-    if args.agent_workers is not None and (not args.schedule or args.agent_workers < 1):
-        parser.error("--agent-workers requires --schedule or --pull and a positive capacity")
+    if args.agent_workers is not None and (not args.schedule or args.agent_workers < 0):
+        parser.error("--agent-workers requires --schedule or --pull and a nonnegative ceiling")
+    if (args.isolated_runtime or args.exclude_task) and not args.schedule:
+        parser.error("--isolated-runtime and --exclude-task require --schedule or --pull")
     if args.schedule and (args.find is not None or args.limit is not None):
         parser.error("--schedule cannot search or change the page limit")
     if args.after is not None or args.evidence is not None:
@@ -397,45 +475,9 @@ def execute():
         progress.done(f"Documents restored: {restored}")
         return
     if args.schedule:
-        if __package__:
-            from . import resources, review, schedule
-        else:
-            import resources, review, schedule
-        folder = review.scope(args.feature)
         if folder is None:
             raise ValueError("No feature")
-        harness.apply(args)
-        try:
-            if args.portable:
-                model, window, slots, metrics, hardware = args.model, args.capacity, [], {}, {}
-            elif args.origin == "llama-server":
-                url, (model, window, _) = discover(args.url, args.model)
-            else:
-                url = args.url
-                model, window, _ = endpoint(url, args.model, pi_local=True)
-            if not args.portable:
-                slots, metrics, hardware = resources.collect(url)
-        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
-            progress(f"Cannot verify local capacity ({type(exc).__name__}). Using serial execution.")
-            model, window, slots, metrics, hardware = "", 0, [], {}, {}
-        resolved = budget.report(args, window, progress) if window else None
-        if resolved:
-            window = resolved["effective_ctx"]
-        def validate_capacity():
-            if args.refresh and args.refresh() != args.snapshot:
-                raise ValueError("Host context changed. Retry with a fresh measurement")
-
-        isolation = getattr(args, "snapshot", {}).get("isolated_workers") if args.portable else None
-        decision = schedule.plan(folder, window, args.used,
-                                 resolved["reserve_budget"] if resolved else None,
-                                 slots, metrics, hardware, model,
-                                 slice_budget=resolved["slice_budget"] if resolved else 0,
-                                 caller=args.agent_workers or isolation or 1, isolated=isolation,
-                                 worker=args.worker_id, claim=bool(args.worker_id), validate=validate_capacity)
-        decision["budget"] = resolved
-        decision["integration_order"] = [row["story"] for row in decision["assignments"]]
-        decision.update(model=model, window=window, slots=len(slots), hardware=hardware, metrics=metrics)
-        print(json.dumps(decision, ensure_ascii=False))
+        print(json.dumps(schedule_queue(args, folder, progress), ensure_ascii=False))
         return
     harness.apply(args)
     pi_local = args.origin != "llama-server"
