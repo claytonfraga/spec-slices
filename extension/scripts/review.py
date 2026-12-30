@@ -17,23 +17,20 @@ def scope(name):
     config = Path(".specify/feature.json")
     if not name and config.is_file():
         name = json.loads(config.read_bytes()).get("feature_directory")
-    if name:
-        if name.startswith("specs/"):
-            name = name[6:]
-        if not name or Path(name).name != name or name in (".", ".."):
-            raise ValueError("Invalid feature")
-        folder = Path("specs") / name
-        if not folder.is_dir() or folder.resolve() != Path.cwd() / folder:
-            raise ValueError("Unknown or unsafe feature")
-        return folder
-    folders = [p for p in Path("specs").glob("*") if p.is_dir() and not p.is_symlink()]
-    if len(folders) > 1:
-        raise ValueError("Choose --feature NAME")
-    return folders[0] if folders else None
+    if __package__:
+        from . import profiles
+    else:
+        import profiles
+    return profiles.choose(name)
 
 
-def label(page):
-    return "--- {source} [{start}:{end}] ---\n".format(**page).encode()
+def label(page, number):
+    links = ""
+    if page.get("continued"):
+        links += f" prev:{number-1}"
+    if page.get("continues"):
+        links += f" next:{number+1}"
+    return "--- {source} [{start}:{end}]{links} ---\n".format(links=links, **page).encode()
 
 
 def matches(key, pages, originals):
@@ -56,10 +53,7 @@ def run(args, server, count, validate, api, progress):
         raise ValueError("Unsafe cache")
     if args.review:
         folder = scope(args.feature)
-        window = min(capacity, args.window) if args.window is not None else capacity
-        reserve = window // 3 if args.reserve is None else args.reserve
-        used = args.used
-        limit = window - reserve if args.limit is None else args.limit
+        state = {}
     else:
         rid = args.review_id
         if not re.fullmatch("[a-f0-9]{64}", rid):
@@ -68,38 +62,29 @@ def run(args, server, count, validate, api, progress):
         if path.is_symlink() or api.digest(data := path.read_bytes()) != rid:
             raise ValueError("Damaged review")
         state = json.loads(data)
+        if state.get("tokenizer", "llama-server") != args.tokenizer:
+            raise ValueError("Tokenizer changed. Refresh the review")
         if state["server"] != list(server):
             raise ValueError("Model or window changed")
         folder = scope(state["feature"])
-        window, reserve, used, limit = (state[k] for k in ("window", "reserve", "used", "limit"))
-        if args.window is not None:
-            window = min(window, args.window)
-        if args.reserve is not None:
-            reserve = max(reserve, args.reserve)
-        if args.used is not None:
-            used = args.used
-        if args.limit is not None:
-            limit = min(limit, args.limit)
-    if not 0 <= reserve < window or used is not None and used < 0:
-        raise ValueError("Invalid context settings")
-    available = None if used is None else max(0, window - reserve - used)
-    limit = min(limit, window - reserve - (used or 0))
-    if limit <= 0:
-        raise ValueError("No available budget")
+    if state.get("mode") == "fixed" and args.limit is None:
+        args.policy = dict(args.policy, mode="fixed", limit=state["limit"])
+    resolved = api.budget.report(args, capacity, progress, state)
+    window, reserve = resolved["effective_ctx"], resolved["reserve_budget"]
+    used, limit = resolved["used_tokens"], resolved["slice_budget"]
+    available = resolved["available_ctx"]
 
     balance = "unknown" if available is None else f"{available:,} tokens"
     progress(f"Context | Window {window:,} | Available {balance} | Page limit {limit:,}")
 
     def inputs():
-        return [p for p in api.sources() if folder in p.parents or p.parts[0] == ".specify"]
+        return [p for p in api.sources() if api.profiles.includes(folder, p)]
 
     if args.review:
         if not inputs():
             raise ValueError("No Markdown sources")
-        overhead = max(count(label(dict(source=p, start=len(api.layout.read(p)), end=len(api.layout.read(p)))))
-                       for p in inputs())
         result = api.generate(model, window, count, used, reserve, validate=validate,
-                              inputs=inputs, task_pages=args.task_pages, ceiling=max(1, limit - overhead), progress=progress)
+                              inputs=inputs, percent=resolved["mode"] == "percent", task_pages=args.task_pages, ceiling=limit, page_label=label, progress=progress)
         files = json.loads(Path(result["manifest"]).read_bytes())["files"]
         progress("Checking page sizes and source integrity...")
         pages, ranges = [], {}
@@ -107,11 +92,11 @@ def run(args, server, count, validate, api, progress):
             first = len(pages) + 1
             for part in entry["parts"]:
                 page = dict(source=name, **part)
-                if count(label(page) + Path(part["path"]).read_bytes()) > limit:
+                if count(label(page, len(pages)+1) + Path(part["path"]).read_bytes()) > limit:
                     raise ValueError(f"Block exceeds budget in {name} at byte {part['start']}")
                 pages.append(page)
             ranges[name] = [first, len(pages)] if entry["parts"] else []
-        state = dict(server=server, feature=folder.name if folder else None,
+        state = dict(server=server, tokenizer=args.tokenizer, mode=resolved["mode"], feature=str(folder) if folder else None,
                      window=window, reserve=reserve, used=used, limit=limit,
                      hashes={k: v["sha256"] for k, v in files.items()},
                      pages=pages, session=secrets.token_hex(16))
@@ -124,6 +109,8 @@ def run(args, server, count, validate, api, progress):
     if args.review:
         response = dict(review_id=rid, model=model, window=window, available=available,
                         limit=limit, files=ranges, pages=len(pages))
+        if hasattr(args, "assessment"):
+            response.update(status="slice", assessment=args.assessment)
         if args.focus is not None:
             response["highlights"] = matches(args.focus, pages, originals)
     elif args.map is not None:
@@ -143,7 +130,9 @@ def run(args, server, count, validate, api, progress):
             raise ValueError("Damaged object")
         if raw != originals[page["source"]][page["start"]:page["end"]]:
             raise ValueError("Invalid source range")
-        response = label(page) + raw
+        response = label(page, args.page) + raw
+    if isinstance(response, dict) and resolved["mode"] == "percent":
+        response["budget"] = resolved
     output = response if isinstance(response, bytes) else json.dumps(response).encode() + b"\n"
     if count(output) > (limit if args.page is not None else window - reserve - (used or 0)):
         raise ValueError("Response exceeds budget")
@@ -151,7 +140,7 @@ def run(args, server, count, validate, api, progress):
     if {str(p): api.digest(api.layout.read(p)) for p in inputs()} != state["hashes"]:
         raise ValueError("Inputs changed, retry")
     if args.review:
-        if not args.keep_originals:
+        if not args.keep_originals and not (folder and api.profiles.reader(folder)):
             api.layout.publish(files, originals, progress)
         with tempfile.NamedTemporaryFile(dir=ROOT, delete=False) as temp:
             temp.write(data)

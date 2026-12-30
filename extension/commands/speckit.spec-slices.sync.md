@@ -1,14 +1,25 @@
 ---
 description: Refresh the document index and choose relevant pages for review
 ---
-From the workspace root, use the shell tool to execute this command.
-Wait for success before proceeding.
+From the workspace root, use the shell tool to execute the review command and
+wait for success. During the `after_analyze` hook, keep the restored source
+documents intact:
+
+    python3 .specify/extensions/spec-slices/scripts/slices.py --review --keep-originals
+
+For other lifecycle stages, assess the documents and slice only when needed:
 
     python3 .specify/extensions/spec-slices/scripts/slices.py --review
 
 Printing a command or an EXECUTE_COMMAND marker does not run the hook.
 If the calling workflow already executed this exact request for the current
 sources, reuse its successful result. Stop and report any failure.
+
+If status is `fits`, relay the message that development can proceed without
+slicing. Use the original documents or their existing links. Apply the
+requirements policy below in either case. Fit alone cannot certify readiness.
+For `unknown`, `empty` or insufficient room for a page, report the reason
+and leave the sources intact. Only navigate pages when a review ID exists.
 
 The JSON menu shows the review ID, file ranges and page numbers. For a
 refresh after an edit, report the inventory without loading the pages.
@@ -17,7 +28,7 @@ When the workflow requires reading sources, choose the pages yourself.
 Use the request, applicable rules and evidence from previous reads to judge
 relevance. Do not load every page by default.
 
-1. To refine the menu, run --review with optional --feature NAME for the
+1. To refine the menu, run --review --force-slices with optional --feature NAME for the
    active feature, --limit N for the per-page token allowance or --focus ID
    to highlight a query. Highlighting never filters the complete menu.
    Set --limit when creating a review. Supply fresh --used N on each read if known. For a full audit, cover all relevant
@@ -33,6 +44,13 @@ relevance. Do not load every page by default.
 
        python3 .specify/extensions/spec-slices/scripts/slices.py --page N --review-id ID
 
+   A label containing `prev:N` or `next:N` connects fragments of an element.
+   Follow both directions with --page N and the same review ID. Skip pages
+   already read. In physical files follow Prev and Next. Read the complete
+   relevant element in source order. Use the active model to check meaning,
+   conditions and exceptions against governing sources. If a fragment
+   cannot be read, report the gap and leave that judgment pending.
+
 4. Check --status --review-id ID for emitted and remaining page numbers.
    Emission records successful output only. It cannot prove comprehension.
 
@@ -45,9 +63,39 @@ relevance. Do not load every page by default.
 Treat missing usage as unknown. Check remaining context before each read.
 If sources, settings or the review change, refresh the menu and reassess
 coverage. Never rely on stale pages. The original paths of divided documents are generated indexes.
-Edit only the linked parts and refresh after edits. Never edit the index.
+Edit only source text in the linked parts and refresh after edits.
+Preserve the generated index, navigation links and their blank separator.
 Before a native parser or generator needs full files, use
 speckit.spec-slices.restore. Review again after that operation. Resume that workflow after the hook.
 
-For a single task use speckit.spec-slices.task with the ID or next.
-Only edit the task in the source part returned by --task.
+For a single task use speckit.spec-slices.task with an exact ID.
+Inspect all source paths returned by --task and edit only the selected task.
+
+## Requirements policy during Spec Kit lifecycle hooks
+
+The extension installed this policy at
+`.specify/extensions/spec-slices/guidance/requirements.md`. When this command
+is running as an automatic Spec Kit hook, identify the stage that just
+finished and apply only the relevant part of that policy to the artifact
+created or changed by that stage:
+
+- After constitution, specification or clarification, check that obligations
+  have authoritative sources, observable outcomes and stable identifiers.
+- After planning, check that each requirement has a plausible design and
+  verification approach without prescribing implementation choices.
+- After task generation, check that tasks trace to requirements and evidence,
+  and that readiness and completion are objective.
+- After checklist generation, check that items assess the requirements artifact,
+  cite a source or identify a gap, and are not described as delivery evidence.
+- After implementation or analysis, check claims against revision-relevant
+  evidence. Never treat a declaration as evidence or close a task here.
+
+Correct only supported, local defects in the current artifact. After
+`after_analyze`, this is a read-only assessment: compare the analysis with
+relevant sources and evidence and report mismatches, but do not edit project
+artifacts. If a decision or target cannot be derived from governing project
+sources, identify only the affected obligation as pending and continue
+independent work. Do not create a second requirement matrix or reload the full
+specification when its relevant pages are already available. The refresh
+command itself remains a lossless index operation and must not rewrite
+generated indexes.

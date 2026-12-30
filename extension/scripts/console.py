@@ -3,8 +3,10 @@ import sys
 
 
 def operation(args):
-    if getattr(args, "schedule", False):
-        return "Plan story workers"
+    if getattr(args, "budget", False):
+        return "Resolve budget"
+    if getattr(args, "assess", False):
+        return "Assess specification size"
     if getattr(args, "task", None):
         return f"Task {args.task}"
     if args.review:
@@ -28,7 +30,7 @@ class Console:
         if args.restore:
             self("Restore documents | Offline")
             return
-        self(f"{operation(args)} | Connecting to local llama-server...")
+        self(f"{operation(args)} | Connecting to context source...")
 
     def __call__(self, message):
         if not self.quiet:

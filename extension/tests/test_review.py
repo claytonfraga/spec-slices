@@ -33,8 +33,9 @@ class ReviewCLI(unittest.TestCase):
             b"- [ ] T013 Keep the receipt.\r\n"
         )
         clean = patch.dict(os.environ, {k: v for k, v in os.environ.items()
-                                        if not k.startswith("SPEC_SLICES_")}, clear=True)
+                                        if not k.startswith(("SPEC_SLICES_", "CODEX_"))}, clear=True)
         clean.start()
+        os.environ["SPEC_SLICES_URL"] = "http://127.0.0.1:8080"
         self.addCleanup(clean.stop)
         server = patch.object(slices, "endpoint",
                               side_effect=lambda *a, **kw: (self.model, self.window, len))
@@ -56,7 +57,7 @@ class ReviewCLI(unittest.TestCase):
         return out.getvalue()
 
     def start(self, *args):
-        menu = json.loads(self.invoke("--review", *args))
+        menu = json.loads(self.invoke("--review", "--force-slices", *args))
         self.assertTrue(menu["review_id"])
         self.assertGreater(menu["pages"], 0)
         self.ref = ("--review-id", menu["review_id"])
@@ -78,7 +79,7 @@ class ReviewCLI(unittest.TestCase):
         other = Path("specs/002-catalog/tasks.md")
         other.parent.mkdir()
         other.write_text("- [ ] T010 Other feature only.\n")
-        self.invoke("--review", reject=True)
+        self.invoke("--review", "--force-slices", reject=True)
         self.start("--feature", "001-library")
         self.assertTrue(self.lookup("T010"))
         self.assertFalse(self.lookup("Other feature only"))
@@ -137,8 +138,16 @@ class ReviewCLI(unittest.TestCase):
         self.assertEqual(recovered, originals)
         self.assertEqual(self.status()["remaining"], [])
 
+    def test_budget_cli(self):
+        self.window = 4096
+        self.invoke("--budget", "--used", 2472, reject=True)
+        info = json.loads(self.invoke("--budget", "--explain", "--used", 2471))
+        self.assertEqual(info["slice_budget"], 600)
+        self.assertTrue(info["explanation"]["usage_known"])
+        self.invoke("--review", "--force-slices", "--window", 2048, "--used", 1000, "--reserve", 600, reject=True)
+
     def test_explicit_budget(self):
-        menu = self.start("--window", 2048, "--used", 1000, "--reserve", 600)
+        menu = self.start("--limit", 1800, "--window", 2048, "--used", 1000, "--reserve", 600)
         self.assertEqual(menu["available"], 448)
 
     def test_no_partial_delivery_when_usage_grows(self):
@@ -169,9 +178,9 @@ class ReviewCLI(unittest.TestCase):
         self.window //= 2
         self.invoke("--page", 1, *self.ref, reject=True)
 
-    def test_indivisible_block_rejected(self):
+    def test_impossible_navigation_budget_rejected(self):
         self.tasks.write_text("```\n" + "x" * 400 + "\n```\n")
-        self.invoke("--review", "--limit", 200, reject=True)
+        self.invoke("--review", "--force-slices", "--limit", 48, reject=True)
 
     def test_page_needs_review_id(self):
         self.invoke("--page", 1, reject=True)
@@ -200,7 +209,7 @@ class ReviewCLI(unittest.TestCase):
         for number in (0, -1, 999):
             self.invoke("--page", number, *self.ref, reject=True)
         self.invoke("--status", "--review-id", "../outside", reject=True)
-        self.invoke("--review", "--feature", "../outside", reject=True)
+        self.invoke("--review", "--force-slices", "--feature", "../outside", reject=True)
 
     def test_missing_literal_does_not_hide_an_exception(self):
         self.tasks.write_text("Always return books.\n\nExcept on public holidays.\n")

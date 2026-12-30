@@ -30,7 +30,7 @@ class ManagedSources(unittest.TestCase):
         self.rules = self.memory.read_bytes()
 
     def review(self, *options):
-        menu = json.loads(self.invoke("--review", "--limit", 220, *options))
+        menu = json.loads(self.invoke("--review", "--force-slices", "--limit", 220, *options))
         self.ref = ("--review-id", menu["review_id"])
         first, last = menu["files"][str(self.tasks)]
         self.assertLess(first, last)
@@ -107,7 +107,7 @@ class ManagedSources(unittest.TestCase):
         parts = self.parts()
         changed = self.tasks.read_bytes() + b"User changes.\n"
         self.tasks.write_bytes(changed)
-        self.invoke("--review", reject=True)
+        self.invoke("--review", "--force-slices", reject=True)
         self.restore(reject=True)
         self.assertEqual(self.tasks.read_bytes(), changed)
         self.assertEqual(self.parts(), parts)
@@ -128,7 +128,7 @@ class ManagedSources(unittest.TestCase):
         (self.store / "001.md").unlink()
         remaining = self.parts()
         self.restore(reject=True)
-        self.invoke("--review", reject=True)
+        self.invoke("--review", "--force-slices", reject=True)
         self.assertEqual(self.tasks.read_bytes(), index)
         self.assertEqual(self.parts(), remaining)
 
@@ -141,7 +141,7 @@ class ManagedSources(unittest.TestCase):
     def test_failed_review_never_removes_source(self):
         self.tasks.write_bytes(b"~~~\n" + b"x" * 800 + b"\n~~~")
         before = self.tasks.read_bytes()
-        self.invoke("--review", "--limit", 220, reject=True)
+        self.invoke("--review", "--force-slices", "--limit", 48, reject=True)
         self.assertEqual(self.tasks.read_bytes(), before)
         self.assertEqual(self.memory.read_bytes(), self.rules)
 
@@ -160,7 +160,7 @@ class ManagedSources(unittest.TestCase):
         self.store.mkdir(parents=True)
         other = self.store / "001.md"
         other.write_bytes(b"existing user content")
-        self.invoke("--review", "--limit", 220, reject=True)
+        self.invoke("--review", "--force-slices", "--limit", 220, reject=True)
         self.assertEqual(other.read_bytes(), b"existing user content")
         self.assertEqual(self.tasks.read_bytes(), self.original)
 

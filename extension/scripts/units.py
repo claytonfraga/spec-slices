@@ -6,7 +6,17 @@ import re
 TASK = re.compile(rb"^[-+*][ \t]+\[([ xX~])\][ \t]+(?:\*\*)?(T[0-9]+[A-Za-z]*(?:-[A-Za-z0-9]+)*)(?=[ \t\r\n*:]|$)")
 
 
-def items(raw, parser):
+if __package__:
+    from . import profiles
+else:
+    import profiles
+
+
+def items(raw, parser, path=None):
+    reader = profiles.reader(path) if path else None
+    if reader:
+        yield from reader.items(raw, parser)
+        return
     offsets = [0] + [m.end() for m in re.finditer(rb"\r\n?|\n", raw)]
     if offsets[-1] != len(raw):
         offsets.append(len(raw))
@@ -18,10 +28,10 @@ def items(raw, parser):
                 yield match[2].decode(), match[1].decode(), start, end
 
 
-def ranges(raw, parser):
+def ranges(raw, parser, path=None):
     # Force boundaries on both sides of each open item, leaving nested content intact.
     ends = {0, len(raw)}
-    for _, status, start, end in items(raw, parser):
+    for _, status, start, end in items(raw, parser, path):
         if status == " ":
             ends.update((start, end))
     points = sorted(ends)
@@ -59,93 +69,86 @@ def scenarios(folder, task):
     return steps
 
 
-def resume(packet, steps, args, layout):
-    """Advance only at the caller's explicit request. Never close a task here."""
-    task = packet["task"]
-    completed = 0
-    if args.after:
-        match = re.fullmatch(rf"{re.escape(task)}\.([1-9][0-9]*)", args.after)
-        if not match or int(match[1]) > len(steps):
-            raise ValueError("Expected a unit of the first open task")
-        completed = int(match[1])
-        proof = Path(args.evidence)
-        if proof.is_absolute() or ".." in proof.parts:
-            raise ValueError("Evidence must be a project-relative file")
-        layout.safe(proof)
-        if not proof.is_file() or not proof.stat().st_size:
-            raise ValueError("Missing or empty evidence")
-        packet.update(after=args.after, evidence=str(proof))
-    if not steps:
-        packet["units"] = {}
-    elif completed == len(steps):
-        packet.update(units=len(steps), review_parent=True)
-    else:
-        action, check = steps[completed]
-        packet.update(unit=f"{task}.{completed+1}", action=action, check=check, units=len(steps))
-
-
-def select(args, api, review, *, allow_done=False):
-    folder = review.scope(args.feature)
-    if folder is None:
-        raise ValueError("No feature")
-    path = folder / "tasks.md"
-    raw = api.layout.read(path)
-    records = list(items(raw, api.MarkdownIt("commonmark").enable("table")))
-    key, dot, number = args.task.partition(".")
-    first_open = key == "next" or args.task == "resume"
-    selected = [item for item in records if (item[1] == " " if first_open else item[0] == key)]
-    if allow_done and not selected and records:
-        return folder, path, raw, None, []
-    if not selected or (not first_open and len(selected) != 1):
-        raise ValueError("Missing or ambiguous task")
-    task, status, start, end = selected[0]
-    if sum(row[0] == task for row in records) != 1:
-        raise ValueError("Duplicate task ID")
-    parts = api.layout.parts(path)
-    sources, offset = [], 0
-    for i, part in enumerate(parts or [raw], 1):
-        if offset < end and offset + len(part) > start:
-            sources.append(str(api.layout.directory(path)/f"{i:03}.md" if parts else path))
-        offset += len(part)
+def definitions(folder):
     file = folder/"task-units.json"
     if file.is_symlink():
         raise ValueError("Unsafe unit definitions")
     definitions = json.loads(file.read_bytes()) if file.exists() else {}
     if not isinstance(definitions, dict):
         raise ValueError("Expected a mapping from task IDs to units")
-    steps = definitions[task] if task in definitions else scenarios(folder, raw[start:end].decode())
+    return definitions
+
+
+def task_steps(folder, task, original, definitions):
+    steps = definitions[task] if task in definitions else scenarios(folder, original)
     if not isinstance(steps, list) or any(not isinstance(step, list) or len(step) != 2 or
             any(not isinstance(x, str) or not x.strip() for x in step) for step in steps):
         raise ValueError("Expected [action, check] pairs")
+    return steps
+
+
+def select(args, api, review):
+    folder = review.scope(args.feature)
+    if folder is None:
+        raise ValueError("No feature")
+    path = folder / "tasks.md"
+    raw = api.layout.read(path)
+    records = list(items(raw, api.MarkdownIt("commonmark").enable("table"), path))
+    key, dot, number = args.task.partition(".")
+    selected = [item for item in records if item[0] == key]
+    if len(selected) != 1:
+        raise ValueError("Supply one unambiguous task ID")
+    task, status, start, end = selected[0]
+    parts = api.layout.parts(path)
+    sources, offset = [], 0
+    for i, part in enumerate(parts or [raw], 1):
+        if offset < end and offset + len(part) > start:
+            sources.append(str(api.layout.directory(path)/f"{i:03}.md" if parts else path))
+        offset += len(part)
+    steps = task_steps(folder, task, raw[start:end].decode(), definitions(folder))
     packet = dict(task=task, status=status, sources=sources, original=raw[start:end].decode(),
                   requirements_policy={"acceptance_automation": getattr(args, "acceptance_automation", "required"),
-                                       "guidance": ".specify/extensions/spec-slices/guidance/requirements.md"})
-    return folder, path, raw, packet, steps
+                                       "guidance": str(Path(__file__).resolve().parents[1] / "guidance" / "requirements.md")})
+    reader = profiles.reader(path)
+    if reader:
+        packet[reader.NAME] = reader.context(packet["original"], raw)
+    return folder, raw, packet, steps
 
 
-def emit(args, api, review, count, capacity, validate):
-    folder, path, raw, packet, steps = select(args, api, review)
+def prepare(args, api, selected):
+    _, _, original, steps = selected
+    packet = dict(original)
     task = packet["task"]
     _, dot, number = args.task.partition(".")
-    if args.task == "resume":
-        resume(packet, steps, args, api.layout)
-    elif dot:
+    if dot:
         if not number.isdecimal() or not 1 <= int(number) <= len(steps):
             raise ValueError("Invalid unit number")
         action, check = steps[int(number)-1]
         packet.update(unit=f"{task}.{number}", action=action, check=check, units=len(steps))
     else:
         packet["units"] = {f"{task}.{i}": action for i, (action, _) in enumerate(steps, 1)}
-    window = min(capacity, args.window if args.window is not None else capacity)
-    reserve = args.reserve if args.reserve is not None else window // 3
-    used = args.used or 0
-    if used < 0 or not 0 <= reserve < window:
-        raise ValueError("Invalid context settings")
-    limit = min(args.limit if args.limit is not None else 1800, window - reserve - used)
+    return packet
+
+
+def emit(args, api, review, count, initial, validate, progress):
+    if __package__:
+        from . import budget
+    else:
+        import budget
+    selected = select(args, api, review)
+    packet = prepare(args, api, selected)
+    resolved = budget.report(args, initial[1], progress)
+    if resolved["mode"] == "percent":
+        packet["budget"] = resolved
     output = json.dumps(packet, ensure_ascii=False) + "\n"
-    if count(output.encode()) > limit:
+    size = count(output.encode())
+    if size > resolved["slice_budget"] and "budget" in packet:
+        del packet["budget"]
+        output = json.dumps(packet, ensure_ascii=False, separators=(",", ":")) + "\n"
+        size = count(output.encode())
+    if size > resolved["slice_budget"]:
         raise ValueError("Task exceeds budget. Select a single unit or adjust --limit")
     validate()
-    if api.layout.read(path) != raw:
+    if select(args, api, review) != selected:
         raise ValueError("Task changed, retry")
     print(output, end="")

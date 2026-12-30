@@ -72,7 +72,7 @@ def main():
     assert all((ROOT / p).read_bytes() == data for p, data in ORIGINAL.items())
     run = WORK / "navigation"
     run.mkdir(exist_ok="--resume" in sys.argv)
-    menu = json.loads((run / "menu.json").read_text() if "--resume" in sys.argv else cli("--review", "--keep-originals"))
+    menu = json.loads((run / "menu.json").read_text() if "--resume" in sys.argv else cli("--review", "--force-slices", "--keep-originals"))
     (run / "menu.json").write_text(json.dumps(menu))
     review = ["--review-id", menu["review_id"]]
     instructions = (

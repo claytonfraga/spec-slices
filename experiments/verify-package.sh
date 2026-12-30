@@ -16,7 +16,7 @@ specify extension info spec-slices | head -10
 mkdir -p specs/001-demo
 printf '# Loan policy\n\nFR-001 Keep records for ten days.\n' > specs/001-demo/spec.md
 SLICES=.specify/extensions/spec-slices/scripts/slices.py
-python3 -S "$SLICES" --review > ../menu.json
+python3 -S "$SLICES" --review --force-slices > ../menu.json
 cat ../menu.json
 id=$(python3 -c 'import json;print(json.load(open("../menu.json"))["review_id"])')
 page=$(python3 "$SLICES" --map FR-001 --review-id "$id" | python3 -c 'import json,sys;print(json.load(sys.stdin)["pages"][0])')

@@ -1,6 +1,5 @@
 """Lossless Spec Kit slices. Run at the workspace root."""
 import argparse
-import sqlite3
 import subprocess
 import hashlib
 import json
@@ -21,10 +20,10 @@ from markdown_it import MarkdownIt
 
 if __package__:
     from .console import Console
-    from . import layout, harness, units
+    from . import layout, harness, units, budget, facts, fit, profiles, elements, review
 else:
     from console import Console
-    import layout, harness, units
+    import layout, harness, units, budget, facts, fit, profiles, elements, review
 
 
 class LocalOnly(HTTPRedirectHandler):
@@ -32,11 +31,11 @@ class LocalOnly(HTTPRedirectHandler):
         raise ValueError("Redirects disabled")
 
 
-def endpoint(url, requested=None, *, allow_private_local=False):
+def endpoint(url, requested=None, *, pi_local=False):
     parsed = urlsplit(url)
     if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
-        if not allow_private_local or harness.local_url(url) != url:
-            raise ValueError("Use a local llama-server URL")
+        if not pi_local or harness.local_url(url) != url:
+            raise ValueError("Use a loopback llama-server URL")
     client = build_opener(ProxyHandler({}), LocalOnly())
 
     def call(route, body=None):
@@ -49,7 +48,11 @@ def endpoint(url, requested=None, *, allow_private_local=False):
     if len(models) != 1 or requested and models != [requested]:
         raise ValueError("Ambiguous server or different model")
     props = call("/props")
-    window = int(props["default_generation_settings"]["n_ctx"])
+    # llama-server exposes slot_n_ctx here, even with multiple slots.
+    window = props["default_generation_settings"]["n_ctx"]
+    slots = props.get("total_slots", 1)
+    if type(window) is not int or window < 1 or type(slots) is not int or slots < 1:
+        raise ValueError("Invalid server slot context")
 
     def count(raw):
         tokens = call("/tokenize", {"content": raw.decode(), "add_special": False})["tokens"]
@@ -62,39 +65,9 @@ def endpoint(url, requested=None, *, allow_private_local=False):
     return models[0], window, count
 
 
-def boundaries(data):
-    # Map CommonMark line numbers back to original bytes, preserving CRLF.
-    offsets = [0] + [m.end() for m in re.finditer(rb"\r\n?|\n", data)]
-    tokens = MarkdownIt("commonmark").enable("table").parse(data.decode())
-    starts = {0, len(data)}
-    for token in tokens:
-        if token.map and (token.level == 0 or (token.level == 1 and token.type == "list_item_open")):
-            starts.add(offsets[token.map[0]])
-    return sorted(starts)
-
-
 def split(raw, cap, count):
-    # Prefer the largest fitting prefix. Never cut tables, top-level list items or fences.
-    points = boundaries(raw)
-    i = 0
-    while i < len(points) - 1:
-        # Bound the probes locally before bisecting the last interval.
-        best = i + 1
-        high = best
-        while count(raw[points[i]:points[high]]) <= cap:
-            best = high
-            if high == len(points) - 1:
-                break
-            high = min(len(points) - 1, i + 2 * (high - i))
-        low = best + 1
-        while low < high:
-            mid = (low + high) // 2
-            if count(raw[points[i]:points[mid]]) <= cap:
-                best, low = mid, mid + 1
-            else:
-                high = mid
-        yield points[i], points[best]
-        i = best
+    for start, end, _, _ in elements.plan(raw, lambda a, b, *_: count(raw[a:b]) <= cap):
+        yield start, end
 
 
 def digest(data):
@@ -103,26 +76,24 @@ def digest(data):
 
 def sources():
     base = Path.cwd().resolve()
-    for root in (Path("specs"), Path(".specify/memory")):
-        for path in sorted(root.rglob("*.md")):
-            if not path.is_file() or path.resolve() != base / path:
-                continue
-            if not layout.generated(path):
-                yield path
+    for path in profiles.sources():
+        if path.is_file() and path.resolve() == base / path and not layout.generated(path):
+            yield path
 
 
-def generate(model, window, count, used=None, reserve=None, query=None, validate=None, inputs=sources, ceiling=None, progress=None, task_pages=False):
+def generate(model, window, count, used=None, reserve=None, query=None, validate=None, inputs=sources, ceiling=None, progress=None, task_pages=False, percent=False, page_label=None):
     if window <= 0 or used is not None and used < 0:
         raise ValueError("Invalid window or usage")
     reserve = reserve if reserve is not None else window // 3
     if not 0 <= reserve < window:
         raise ValueError("Invalid reserve")
     budget = None if used is None else max(0, window - used - reserve)
-    cap = max(1, (window - reserve) // 16)
+    cap = ceiling if (percent or page_label) and ceiling else max(1, (window - reserve) // 16)
     if budget and budget >= 128:
         cap = min(cap, budget)
     if ceiling is not None:
         cap = min(cap, ceiling)
+    files = list(inputs())
     root = Path(".specify/.spec-slices")
     if root.resolve() != Path.cwd() / root:
         raise ValueError("Unsafe output directory")
@@ -140,7 +111,7 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
     manifest = dict(model=model, window=window, used=used, reserve=reserve,
                     available=budget, cap=cap, files={})
     matches = []
-    files = list(inputs())
+    page_number = 1
     for index, path in enumerate(files, 1):
         if progress:
             progress(f"Indexing {index}/{len(files)} | {path}")
@@ -152,11 +123,21 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
                 sizes[key] = count(block)
             return sizes[key]
         parts = []
-        segments = [(0, len(raw))]
+        forced = []
         if task_pages and path.name == "tasks.md":
-            segments = units.ranges(raw, MarkdownIt("commonmark").enable("table"))
-        for start, end in ((a + i, a + j) for a, b in segments
-                           for i, j in split(raw[a:b], cap, measure)):
+            forced = [a for a, _ in units.ranges(raw, MarkdownIt("commonmark").enable("table"), path) if a]
+
+        def fits(a, b, left, right):
+            block = raw[a:b]
+            if not page_label:
+                return measure(block) <= cap
+            page = dict(source=str(path), start=a, end=b, continued=left, continues=right)
+            return (measure(page_label(page, page_number) + block) <= cap and
+                    measure(layout.decorate(block, len(parts)+1, left, right)) <= cap)
+
+        for start, end, left, right in elements.plan(raw, fits, forced, bool(page_label)):
+            if page_label and not fits(start, end, left, right):
+                raise ValueError(f"Block exceeds budget in {path} at byte {start}")
             block = raw[start:end]
             target = out / (digest(block) + ".md")
             if target.is_symlink():
@@ -168,7 +149,12 @@ def generate(model, window, count, used=None, reserve=None, query=None, validate
             n = measure(block)
             entry = dict(path=str(target), start=start, end=end, tokens=n,
                          oversized=n > cap, sha256=digest(block))
+            if left:
+                entry["continued"] = True
+            if right:
+                entry["continues"] = True
             parts.append(entry)
+            page_number += 1
             if query and query in block.decode():
                 matches.append(dict(source=str(path), **entry))
         if b"".join(Path(p["path"]).read_bytes() for p in parts) != raw:
@@ -211,7 +197,12 @@ def select(result, count, limit, validate=None):
         data = obj.read_bytes()
         if obj.is_symlink() or digest(data) != part["sha256"]:
             raise ValueError("Damaged object")
-        chunks.append(f"--- {source} [{part['start']}:{part['end']}] ---\n{data.decode()}")
+        links = ""
+        if part.get("continued"):
+            links += f" prev:end={part['start']}"
+        if part.get("continues"):
+            links += f" next:start={part['end']}"
+        chunks.append(f"--- {source} [{part['start']}:{part['end']}]{links} ---\n{data.decode()}")
     text = "\n".join(chunks)
     if count(text.encode()) > limit:
         raise ValueError("Selection exceeds budget. Narrow the query or start a fresh context.")
@@ -224,31 +215,19 @@ def select(result, count, limit, validate=None):
 
 
 def discover(url, requested):
-    if url:
-        return url, endpoint(url, requested)
-    default = "http://127.0.0.1:8080"
-    try:
-        return default, endpoint(default, requested)
-    except URLError as exc:
-        if not isinstance(exc.reason, ConnectionRefusedError):
-            raise
-    alternate = "http://127.0.0.1:18080"
-    return alternate, endpoint(alternate, requested)
+    if not url:
+        raise ValueError("A local tokenizer requires an explicit endpoint")
+    return url, endpoint(url, requested)
 
 
 def main():
-    with layout.workspace_lock():
-        execute()
-
-
-def execute():
     parser = argparse.ArgumentParser(
         description="Index Spec Kit documents and read exact source passages.",
-        epilog="Run --review first, then use its --review-id with --map, --page or --status.")
+        epilog="Use --assess to inspect document fit. If --review returns a review ID, use it to read pages.")
     parser.add_argument("-q", "--quiet", action="store_true",
                         help="hide progress on stderr but keep errors")
-    parser.add_argument("--url", default=os.getenv("SPEC_SLICES_URL"),
-                        help="loopback llama-server URL (default ports 8080, then 18080)")
+    parser.add_argument("--url",
+                        help="standalone loopback llama-server URL when no session is active")
     parser.add_argument("--model", default=os.getenv("SPEC_SLICES_MODEL"),
                         help="require this model ID")
     parser.add_argument("--window", type=int, default=os.getenv("SPEC_SLICES_WINDOW"),
@@ -262,20 +241,17 @@ def execute():
     parser.add_argument("--read", type=int, metavar="MAX_TOKENS",
                         help="emit matching slices within the given limit")
     actions = parser.add_mutually_exclusive_group()
-    actions.add_argument("--schedule", action="store_true",
-                         help="plan a bounded batch of independent stories without launching workers")
-    parser.add_argument("--agent-workers", type=int, help="available isolated workers in the calling agent")
-    actions.add_argument("--task", help="show a task or one unit, e.g. next, resume, T010 or T010.2")
-    actions.add_argument("--context", action="store_true", help="budget a focused work order with local checkpoints")
-    actions.add_argument("--checkpoint", choices=["active", "blocked", "verified"], help="save progress offline")
-    actions.add_argument("--episode", metavar="TEXT", help="record a short lesson offline")
-    actions.add_argument("--history", metavar="QUERY", help="search local events offline")
-    actions.add_argument("--compact", action="store_true", help="summarize stdin without storing raw logs")
-    parser.add_argument("--note", help="next step, blocker or verification summary")
-    parser.add_argument("--expect", help="require this current unit ID (or task ID for unsplit tasks)")
-    parser.add_argument("--source", action="append", default=[], help="additional input file to hash")
-    parser.add_argument("--after", metavar="UNIT", help="resume after this verified unit of the first open task")
-    parser.add_argument("--evidence", metavar="FILE", help="project-relative evidence file for --after")
+    actions.add_argument("--assess", action="store_true", help="assess the active specification without writing files")
+    parser.add_argument("--force-slices", action="store_true", help="request a page menu even for a short document")
+    actions.add_argument("--budget", action="store_true", help="show the resolved per-slot token budget")
+    parser.add_argument("--explain", action="store_true", help="explain --budget")
+    actions.add_argument("--task", help="Read a specific task or unit by exact ID")
+    actions.add_argument("--facts", metavar="ID", help="Read declared links for one ID without selecting work")
+    actions.add_argument("--check-plan", action="store_true", help="inspect the unit verification plan offline")
+    actions.add_argument("--approve-checks", metavar="SHA256", help="approve the inspected verification plan locally")
+    actions.add_argument("--verify-unit", metavar="UNIT", help="run configured checks for a task or unit offline")
+    actions.add_argument("--gate-unit", metavar="UNIT", help="evaluate an opt-in typed verification gate offline")
+    parser.add_argument("--receipt", metavar="ID", help="revalidate a local typed gate receipt without repeating checks")
     actions.add_argument("--restore", action="store_true", help="restore all indexed Markdown offline")
     parser.add_argument("--keep-originals", action="store_true", help="only build a review, without converting documents")
     actions.add_argument("--review", action="store_true",
@@ -287,7 +263,7 @@ def execute():
     actions.add_argument("--status", action="store_true",
                          help="list emitted and remaining pages")
     parser.add_argument("--feature",
-                        help="choose a directory under specs/")
+                        help="choose specs/NAME or .specs/features/NAME")
     parser.add_argument("--focus",
                         help="highlight a literal without filtering the menu")
     parser.add_argument("--limit", type=int,
@@ -295,27 +271,53 @@ def execute():
     parser.add_argument("--review-id",
                         help="use the ID returned by --review")
     args = parser.parse_args()
-    if __package__:
-        from . import runtime
-    else:
-        import runtime
-    if runtime.handle(args, parser, sys.modules[__name__]):
+    if any(value is not None and not value.strip() for value in (args.facts, args.task)):
+        parser.error("Supply one task ID")
+    if args.receipt is not None and args.gate_unit is None:
+        parser.error("--receipt requires --gate-unit")
+    if args.force_slices and not args.review:
+        parser.error("--force-slices requires --review")
+    with layout.workspace_lock(shared=bool(args.task or args.facts or args.budget or args.assess)):
+        execute(args, parser)
+
+
+def execute(args, parser):
+    if args.facts:
+        folder = review.scope(args.feature)
+        if not folder:
+            raise ValueError("Missing feature")
+        print(json.dumps(facts.describe(folder / "tasks.md", args.facts)))
         return
-    if args.agent_workers is not None and (not args.schedule or args.agent_workers < 1):
-        parser.error("--agent-workers requires --schedule and a positive capacity")
-    if args.schedule and (args.find is not None or args.limit is not None):
-        parser.error("--schedule cannot search or change the page limit")
-    if args.after is not None or args.evidence is not None:
-        if args.task != "resume" or not args.after or not args.evidence:
-            parser.error("Use --task resume --after UNIT --evidence FILE")
+    if args.check_plan or args.approve_checks is not None or args.verify_unit is not None or args.gate_unit is not None:
+        if any(v is not None for v in (args.find, args.read, args.focus, args.review_id,
+                                        args.limit)) or args.keep_originals:
+            parser.error("Verification can select a feature, not review or context options")
+        if __package__:
+            from . import verification
+        else:
+            import verification
+        result = (verification.evaluate_gate(args, sys.modules[__name__], review) if args.gate_unit is not None else
+                  verification.manual(args, sys.modules[__name__], review))
+        print(json.dumps(result, ensure_ascii=False))
+        if args.gate_unit is not None:
+            if __package__:
+                from . import gate
+            else:
+                import gate
+            code = gate.exit_code(result["status"])
+            if code:
+                raise SystemExit(code)
+        if args.verify_unit is not None and result["status"] != "passed":
+            raise SystemExit(1)
+        return
     lookup = args.page is not None or args.map is not None or args.status
     if lookup != (args.review_id is not None):
         parser.error("Use --review-id with --page, --map or --status")
-    if not args.review and ((args.feature is not None and not (args.task or args.schedule)) or args.focus is not None):
+    if not args.review and ((args.feature is not None and not (args.task or args.assess)) or args.focus is not None):
         parser.error("--feature and --focus require --review")
-    if (lookup or args.review or args.task) and args.find is not None:
+    if (lookup or args.review or args.task or args.assess) and args.find is not None:
         parser.error("Use --map for reviews")
-    if args.limit is not None and not (lookup or args.review or args.task):
+    if args.limit is not None and not (lookup or args.review or args.assess or args.task or args.budget):
         parser.error("--limit requires a review or task")
     if args.read is not None and not args.find:
         parser.error("--read requires --find")
@@ -331,62 +333,64 @@ def execute():
         print(json.dumps(dict(restored=restored)))
         progress.done(f"Documents restored: {restored}")
         return
-    if args.schedule:
-        if __package__:
-            from . import resources, review, schedule
-        else:
-            import resources, review, schedule
-        folder = review.scope(args.feature)
-        if folder is None:
-            raise ValueError("No feature")
-        try:
-            harness.apply(args)
-            if args.origin == "server discovery":
-                url, (model, window, _) = discover(args.url, args.model)
-            else:
-                url = args.url
-                model, window, _ = endpoint(url, args.model, allow_private_local=True)
-            slots, metrics, hardware = resources.collect(url)
-        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
-            progress(f"Cannot verify local capacity ({type(exc).__name__}). Using serial execution.")
-            model, window, slots, metrics, hardware = "", 0, [], {}, {}
-        if args.window is not None:
-            window = min(window, args.window)
-        decision = schedule.plan(folder, window, args.used, args.reserve, slots, metrics, hardware, model)
-        workers = args.agent_workers or 1
-        if decision["workers"] > workers:
-            decision["assignments"] = decision["assignments"][:workers]
-            decision["workers"] = workers
-            decision["mode"] = "serial" if workers == 1 else "parallel"
-            decision["reasons"].append("Limited by caller worker capacity")
-        decision["integration_order"] = [row["story"] for row in decision["assignments"]]
-        decision.update(model=model, window=window, slots=len(slots), hardware=hardware, metrics=metrics)
-        print(json.dumps(decision, ensure_ascii=False))
+    automatic = args.assess or (args.review and not args.force_slices)
+    try:
+        harness.apply(args)
+    except harness.MissingContext as error:
+        if not automatic:
+            raise
+        print(json.dumps(fit.unknown(str(error)), ensure_ascii=False))
         return
-    harness.apply(args)
-    allow_private_local = args.origin != "server discovery"
-    if allow_private_local:
+    pi_local = args.origin != "llama-server"
+    if args.portable:
+        model, window, count = args.model, args.capacity, args.count
+    elif pi_local:
         url = args.url
-        model, window, count = endpoint(url, args.model, allow_private_local=True)
+        model, window, count = endpoint(url, args.model, pi_local=True)
     else:
         url, (model, window, count) = discover(args.url, args.model)
     initial = (model, window)
     if args.window is not None:
         window = min(window, args.window)
-    progress(f"Model | {model} | Source {args.origin} | Server window {initial[1]:,} tokens")
+    progress(f"Model | {model} | Source {args.origin} | Context {initial[1]:,} tokens | Counter {args.tokenizer}")
     def validate():
-        new_model, new_window, _ = endpoint(url, model, allow_private_local=True) if allow_private_local else endpoint(url, model)
+        if args.refresh and args.refresh() != args.snapshot:
+            raise ValueError("Host context changed. Retry with a fresh measurement")
+        if args.portable:
+            return
+        new_model, new_window, _ = endpoint(url, model, pi_local=True) if pi_local else endpoint(url, model)
         if (new_model, new_window) != initial:
             raise ValueError("Model or window changed")
-    if lookup or args.review or args.task:
-        if __package__:
-            from . import review
-        else:
-            import review
-        if args.task:
-            return units.emit(args, sys.modules[__name__], review, count, initial[1], validate)
+    if automatic:
+        assessment = fit.assess(args, sys.modules[__name__], review, initial, count, validate)
+        if args.assess or assessment["status"] != "slice" or not assessment["slice_budget"]:
+            print(json.dumps(assessment, ensure_ascii=False))
+            progress.done(assessment["message"])
+            return
+        args.assessment = assessment
+    if lookup or args.review:
         return review.run(args, initial, count, validate, sys.modules[__name__], progress)
-    result = generate(model, window, count, args.used, args.reserve, args.find, validate, progress=progress)
+    if args.task:
+        return units.emit(args, sys.modules[__name__], review, count, initial, validate, progress)
+    resolved = budget.report(args, initial[1], progress)
+    limit = resolved["slice_budget"]
+    reserve = resolved["reserve_budget"]
+    if args.budget:
+        resolved.update(harness=args.origin, model=model, tokenizer=args.tokenizer)
+        if args.explain:
+            resolved["explanation"] = dict(policy=args.policy, explicit_reserve=args.reserve,
+                usage_known=args.used is not None, strict_gap_tokens=1,
+                slot_source=args.origin if args.portable else "/props.default_generation_settings.n_ctx")
+        print(json.dumps(resolved))
+        return
+    ceiling = limit
+    if args.read is not None:
+        overhead = max((count(f"--- {p} [{n}:{n}] ---\n".encode())
+                        for p in sources() for n in [len(layout.read(p))]), default=0)
+        ceiling = max(1, min(limit, args.read) - overhead)
+    result = generate(model, window, count, args.used, reserve, args.find, validate,
+                      progress=progress, ceiling=ceiling, percent=resolved["mode"] == "percent")
+    result["budget"] = resolved
     if args.read is None:
         print(json.dumps(result))
         if args.find:
@@ -397,7 +401,7 @@ def execute():
     else:
         if result["available"] is None:
             progress("Conversation usage unknown. Check available space before reading.")
-        text = select(result, count, min(args.read, window - (args.reserve if args.reserve is not None else window // 3)), validate)
+        text = select(result, count, min(args.read, limit), validate)
         sys.stdout.write(text)
         progress.done(f"Matching slices emitted: {len(result['matches'])}")
 
@@ -410,5 +414,5 @@ if __name__ == "__main__":
         sys.exit(130)
     except URLError as error:
         sys.exit(f"Spec Slices | Error | {error}. Check llama-server and SPEC_SLICES_URL.")
-    except (ValueError, KeyError, OSError, sqlite3.Error) as error:
+    except (ValueError, KeyError, OSError) as error:
         sys.exit(f"Spec Slices | Error | {error}")

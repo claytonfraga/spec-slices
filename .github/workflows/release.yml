@@ -11,11 +11,6 @@ on:
         description: Publish this existing release tag to npm using the configured trusted publisher
         type: boolean
         default: false
-      npm_dist_tag:
-        description: npm distribution tag for an explicitly requested publication
-        type: choice
-        options: [experimental, latest]
-        default: latest
 
 permissions:
   contents: read
@@ -48,19 +43,35 @@ jobs:
           fi
       - name: Run Python and Pi tests
         run: |
-          python3 -m pip install -r extension/requirements.txt
+          python3 -m pip install -r extension/requirements.txt jsonschema==4.25.1
           PYTHONPATH=extension python3 -B -m unittest discover -s extension/tests
+          python3 -B extension/tests/check_schemas.py
           node --test extension/tests/pi.test.mjs
           python3 -B extension/tests/corpus.py
           python3 -B extension/tests/portability.py
+      - name: Compare evidence decisions against v0.6.8
+        run: |
+          baseline=$(mktemp -d)
+          trap 'rm -rf "$baseline"' EXIT
+          git archive v0.6.8 | tar -x -C "$baseline"
+          python3 -B experiments/evidence_gate_compare.py "$baseline" "$PWD"
+      - name: Verify assessment in an isolated Pi session
+        run: npm exec --yes --package=@earendil-works/pi-coding-agent@1.12.0 -- node extension/tests/pi-assess-live.mjs
+      - name: Validate typed gate with Playwright JUnit
+        run: |
+          runner=$(mktemp -d)
+          trap 'rm -rf "$runner"' EXIT
+          npm install --prefix "$runner" --no-save --ignore-scripts --package-lock=false @playwright/test@1.66.1
+          python3 -B experiments/evidence_gate_playwright.py "$runner/node_modules"
       - name: Build and verify both packages
         run: |
           sh scripts/package.sh
           sh scripts/package-pi.sh
+          sh scripts/check-extension-package.sh dist/spec-slices-*.zip
           sh scripts/check-pi-package.sh dist/*.tgz
       - name: Validate npm publication for a release tag
         if: startsWith(github.ref, 'refs/tags/v')
-        run: npm publish ./dist/*.tgz --access public --ignore-scripts --dry-run
+        run: npm publish ./dist/*.tgz --access public --ignore-scripts --tag latest --dry-run
       - name: Verify packaged BDD starter in Chromium and Firefox
         run: |
           npx --yes playwright@1.66.1 install --with-deps chromium firefox
@@ -117,6 +128,4 @@ jobs:
           name: spec-slices-packages
           path: dist
       - name: Publish to npm with OIDC
-        env:
-          NPM_DIST_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.npm_dist_tag || 'latest' }}
-        run: npm publish ./dist/*.tgz --access public --provenance --ignore-scripts --tag "$NPM_DIST_TAG"
+        run: npm publish ./dist/*.tgz --access public --provenance --ignore-scripts --tag latest

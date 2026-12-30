@@ -1,7 +1,7 @@
 {
   "name": "@claytonfraga/spec-slices",
-  "version": "0.8.0",
-  "description": "Evidence-based requirements gates, budgeted Spec Kit context and focused Pi sessions",
+  "version": "0.9.0",
+  "description": "Check whether a specification fits the context of a local or hosted LLM. Read lossless Markdown slices for Spec Kit and TLC when needed.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -13,6 +13,7 @@
     "extension/pi/spec-slices.ts",
     "extension/bdd/",
     "extension/requirements.txt",
+    "extension/*.schema.json",
     "extension/scripts/*.py",
     "extension/scripts/vendor",
     "extension/guidance/",

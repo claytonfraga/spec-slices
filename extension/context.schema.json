@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Spec Slices portable host snapshot",
+  "description": "A standalone snapshot needs a model and window. A supplemental snapshot can extend the output reserve of a native session.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "model": {"type": "string", "pattern": "\\S"},
+    "window": {"type": "integer", "minimum": 1},
+    "used": {"type": ["integer", "null"], "minimum": 0},
+    "output": {"type": ["integer", "null"], "minimum": 1},
+    "reserve": {"type": "integer", "minimum": 0},
+    "harness": {"type": "string", "pattern": "\\S"},
+    "tokenizer_url": {"type": "string"},
+    "effort": {"type": ["string", "null"]}
+  }
+}
