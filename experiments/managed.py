@@ -1,28 +1,17 @@
-"""Exercise physical Markdown indexes on disposable copies of the full corpus.
-
-Run with python3 -B experiments/managed.py from the repository. No generation.
-Each token total sums independently tokenized files, excluding chat framing.
-"""
+"""Check physical indexes, repeated reviews and offline restoration on synthetic data."""
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[1]
-LIVE = ROOT / ".validation/live"
-BASE = LIVE / "base"
-CLI = ROOT / "extension/scripts/slices.py"
-sys.dont_write_bytecode = True
-sys.path.insert(0, str(CLI.parent))
-from slices import discover
+from synthetic import CLI, ORIGINAL, environment
 
 PROFILES = [(65536, 18432), (16384, 5500), (24576, 8192)]
 USED = 5400
-HEADER = re.compile(rb"^--- (.+?) \[(\d+):(\d+)\] ---\n")
+HEADER = re.compile(rb"^--- (.+?) \[(\d+):(\d+)\](?: prev:\d+)?(?: next:\d+)? ---\n")
 OFFLINE = """
 import runpy, sys
 def deny(event, args):
@@ -51,14 +40,15 @@ def hashes(files):
     return {k: hashlib.sha256(v).hexdigest() for k, v in files.items()}
 
 
-def trial(folder, original, window, reserve, measure):
-    env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("SPEC_SLICES_", "SPECIFY_"))}
+def trial(folder, original, window, reserve, policy):
+    env = environment()
     env.update(TMPDIR=str(folder), PWD=str(folder), PYTHONDONTWRITEBYTECODE="1")
     for name, data in original.items():
         target = folder / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
+
+    (folder / ".specify/spec-slices.json").write_text(json.dumps({"budget": {"mode": policy}}))
 
     def call(*args, offline=False):
         command = [sys.executable, "-B"]
@@ -82,7 +72,7 @@ def trial(folder, original, window, reserve, measure):
         first, last = menu["files"][name]
         count = last - first + 1
         dest = Path(name)
-        per_file[name] = dict(pages=count, original=measure(data), entry=measure(managed[name]))
+        per_file[name] = dict(pages=count, original=len(data), entry=len(managed[name]))
         if count == 1:
             check(managed[name] == data, f"Single page modified: {name}")
             continue
@@ -94,7 +84,12 @@ def trial(folder, original, window, reserve, measure):
                   f"Missing relative link: {relative}")
             key = str(dest.parent / relative)
             expected_parts.add(key)
-            pieces.append(managed[key])
+            block = managed[key]
+            if block.startswith((b"[Prev](", b"[Next](")):
+                links, _, block = block.partition(b"\n\n")
+                expected = [f"[Prev]({ordinal - 1:03d}.md)<!--ss:p-->", f"[Next]({ordinal + 1:03d}.md)<!--ss:n-->"]
+                check(links.decode() in [*expected, " ".join(expected)], f"Bad navigation links: {key}")
+            pieces.append(block)
         check(b"".join(pieces) == data, f"Physical reconstruction failed: {name}")
     check(set(managed) == set(original) | expected_parts, "Unexpected Markdown files")
 
@@ -102,11 +97,12 @@ def trial(folder, original, window, reserve, measure):
     numbers = list(range(1, menu["pages"] + 1))
     check(status["remaining"] == numbers and not status["emitted"], "Unexpected initial status")
     hits = {term: json.loads(call("--map", term, *ref))["pages"]
-            for term in ("T036", "T037", "FR-011")}
+            for term in ("T105", "T106", "FR-001", "Record 050")}
     recovered = {name: bytearray() for name in original}
-    pages = {}
+    pages, lengths = {}, {}
     for number in numbers:
         raw = call("--page", str(number), *ref)
+        lengths[number] = len(raw)
         header = HEADER.match(raw)
         check(header, f"Missing page header: {number}")
         name = header[1].decode()
@@ -129,27 +125,24 @@ def trial(folder, original, window, reserve, measure):
     call("--restore", offline=True)
     check(hashes(snapshot(folder)) == hashes(original), "Offline restore failed")
     split = [item for item in per_file.values() if item["pages"] > 1]
-    return dict(window=window, used=USED, reserve=reserve, model=menu["model"],
+    read = {n for numbers in hits.values() for n in numbers}
+    return dict(policy=policy, limit=menu["limit"], read_bytes=sum(lengths[n] for n in read),
+                window=window, used=USED, reserve=reserve, model=menu["model"],
                 pages=len(numbers), files=len(original), split=len(split),
                 parts=len(expected_parts), bytes=sum(map(len, original.values())),
-                original_tokens=sum(f["original"] for f in per_file.values()),
-                entry_tokens=sum(f["entry"] for f in per_file.values()),
-                replaced_tokens=sum(f["original"] for f in split),
-                index_tokens=sum(f["entry"] for f in split),
+                original_bytes=sum(f["original"] for f in per_file.values()),
+                entry_bytes=sum(f["entry"] for f in per_file.values()),
+                replaced_bytes=sum(f["original"] for f in split),
+                index_bytes=sum(f["entry"] for f in split),
                 hits=hits, verified=True, per_file=per_file)
 
 
 def main():
-    original = snapshot(BASE)
-    check(len(original) == 10, "Expected ten Markdown sources")
-    url, (model, capacity, measure) = discover(None, None)
     for window, reserve in PROFILES:
-        with tempfile.TemporaryDirectory(dir=LIVE, prefix="managed-") as work:
-            result = trial(Path(work), original, window, reserve, measure)
-            check(result["model"] == model and discover(None, model)[:1] == (url,),
-                  "Model or endpoint changed")
-            check(hashes(snapshot(BASE)) == hashes(original), "Fixture changed")
-            print(json.dumps(dict(endpoint=url, capacity=capacity, **result)), flush=True)
+        for policy in ("fixed", "percent"):
+            with tempfile.TemporaryDirectory(prefix="managed-") as work:
+                result = trial(Path(work), ORIGINAL, window, reserve, policy)
+                print(json.dumps(result, sort_keys=True), flush=True)
 
 
 if __name__ == "__main__":

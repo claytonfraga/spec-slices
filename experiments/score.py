@@ -11,7 +11,7 @@ for mark,key,body in re.findall(r'^- \[(.)\] (T\d+) (.*)$', (feature/'tasks.md')
     assert key not in states
     states[key] = 'C' if mark=='~' or body.startswith('~~') else 'D' if mark.lower()=='x' else 'P'
 print(len(expected),len(states),collections.Counter(states.values()))
-for label in 'ABCDEFGHIJKL':
+for label in 'EFGHIJKL':
     log=Path(label+'.jsonl')
     if not log.exists():
         continue
