@@ -43,7 +43,7 @@ def policies(folder):
     if required and not path.exists():
         raise ValueError(f"Missing {path}. Ask the user for the required closure policy.")
     policy = load(path) if path.exists() else {}
-    if set(policy) - {"version", "requires", "gates", "flexible", "final"} or (
+    if set(policy) - {"version", "requires", "gates", "flexible", "final", "mode", "blocked"} or (
             path.exists() and (type(policy.get("version")) is not int or policy["version"] != 1)):
         raise ValueError(f"Expected version 1 task order fields in {path}")
     if required and not (policy.get("requires") or policy.get("gates")):
@@ -54,7 +54,15 @@ def policies(folder):
         obj = load(file)
         if "gates" in obj:
             sources[file] = obj
-    return sources, policy.get("flexible", [])
+    return sources, policy
+
+
+STORY = re.compile(r"(US\d+(?:[.-]\d+)*)(?:-[a-zA-Z][\w.-]*)?", re.I)
+
+
+def story_tags(text):
+    return [match[1].upper() for tag in re.findall(r"\[([\w.-]+)\]", text)
+            if (match := STORY.fullmatch(tag))]
 
 
 def ids(values, origin):
@@ -91,13 +99,19 @@ def inventory(path, raw, records):
         states[key] = status
         h = bisect_right(positions, line)
         tags = re.findall(r"\[([\w.-]+)\]", lines[line].split("]", 1)[-1])
-        explicit = next((t for t in tags if re.fullmatch(r"US\d+(?:[.-]\d+)*", t, re.IGNORECASE)), None)
+        normalized = story_tags(lines[line])
+        tags.extend(normalized)
+        explicit = next(iter(normalized), None)
         stories[key] = (explicit or (headings[positions[h-1]] if h else None), tags)
     return locations, stories, states
 
 
 def check(path, raw=None, records=None):
-    sources, flexible = policies(path.parent)
+    sources, config = policies(path.parent)
+    flexible = config.get("flexible", [])
+    mode = config.get("mode", "strict")
+    if mode not in ("strict", "pull") or (mode == "pull" and "flexible" in config):
+        raise ValueError("Use strict order with optional flexible groups or pull mode")
     reader = profiles.reader(path)
     if not sources and not reader:
         return None
@@ -127,8 +141,15 @@ def check(path, raw=None, records=None):
         seen.update(group)
         rank.update(dict.fromkeys(group, indexes[0]))
 
+    if mode == "pull":
+        rank = dict.fromkeys(states, 0)
+    blocked = config.get("blocked", {})
+    if not isinstance(blocked, dict) or any(
+            task not in states or not isinstance(reason, str) or not reason.strip()
+            for task, reason in blocked.items()):
+        raise ValueError("Expected blocked to map known tasks to nonempty reasons")
     graph = {t: {} for t, status in states.items() if status == " "}
-    gates, finals = {}, set()
+    gates, finals, releases_set = {}, set(), set()
 
     def known(task, origin):
         if not isinstance(task, str) or task not in states:
@@ -161,6 +182,7 @@ def check(path, raw=None, records=None):
     for gate, (rule, origin) in gates.items():
         require(gate, rule.get("after", []), origin + "/after")
         releases = ids(rule.get("release", []), origin + "/release")
+        releases_set.update(releases)
         for task in releases:
             require(task, [gate], origin + "/release")
         story = rule.get("story")
@@ -170,9 +192,15 @@ def check(path, raw=None, records=None):
             for key, (owner, tags) in stories.items():
                 if key in gates or key in finals or key in releases:
                     continue
-                if (owner or "").casefold() == story.casefold() or story in tags:
+                names = [owner or "", *tags]
+                if any(name.casefold() == story.casefold() or
+                       (re.fullmatch(r"US\d+(?:\.\d+)*", story, re.I) and
+                        name.casefold().startswith(story.casefold() + ".")) for name in names):
                     require(gate, [key], origin + "/story " + story)
 
+    if mode == "pull":
+        for final in finals:
+            require(final, [t for t in graph if t not in finals], "pull final")
     try:
         list(TopologicalSorter(graph).static_order())
     except CycleError as exc:
@@ -190,22 +218,24 @@ def check(path, raw=None, records=None):
         raise ValueError("Forward prerequisite creates a closure cycle: " + " | ".join(errors) +
                          ". Ask the user: should the prerequisite move before its dependent "
                          "or should the policy classify a post-acceptance release?")
-    ready = [t for t, deps in graph.items() if not deps]
-    return dict(next=ready[0] if ready else None, eligible=[t for t in ready if rank[t] == rank[ready[0]]],
+    # An external wait does not remove the pending edge or advance a strict rank.
+    first_rank = min((rank[t] for t in graph), default=None)
+    current = [t for t in graph if rank[t] == first_rank]
+    ready = [t for t in current if not graph[t] and t not in blocked]
+    return dict(next=next(iter(ready), None), eligible=ready, mode=mode,
+                flexible=mode == "pull" or any(t in seen for t in current),
+                blocked={t: blocked[t] for t in current if t in blocked},
+                exclusive=sorted((gates.keys() | finals | releases_set) & graph.keys()),
                 policies=[str(p) for p in sources], open=len(graph))
 
 
 def queue_state(path):
-    """Inspect the effective queue without running checks or allocating model context."""
-    raw = layout.read(path)
-    records = list(units.items(raw, MarkdownIt("commonmark").enable("table"), path))
-    order = check(path, raw, records)
-    if not records:
-        raise ValueError("No recognized tasks in " + str(path))
-    if order is None:
-        _, _, states = inventory(path, raw, records)
-        opened = [key for key, status in states.items() if status == " "]
-        order = dict(open=len(opened), next=next(iter(opened), None), eligible=opened[:1])
-    status = "ready" if order["eligible"] else "blocked" if order["open"] else "complete"
-    return dict(status=status, scope=str(path), open=order["open"],
-                next=order["next"], eligible=order["eligible"], evidence="not-evaluated")
+    """Use the same admission policy as resume, with one offline reader."""
+    if __package__:
+        from . import schedule
+    else:
+        import schedule
+    decision = schedule.single(path.parent)
+    return dict(status=decision["status"], scope=str(path), open=decision["open"],
+                next=decision["next"], eligible=decision["eligible"],
+                reasons=decision["reasons"][:6], evidence="not-evaluated")

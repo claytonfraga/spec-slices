@@ -50,9 +50,12 @@ def snapshot():
             raise ValueError("Supply one host context source and use an absolute path")
         raw = Path(path).read_bytes()
     info = json.loads(raw)
-    fields = {"model", "window", "used", "output", "reserve", "harness", "tokenizer_url", "effort"}
+    fields = {"model", "window", "used", "output", "reserve", "harness", "tokenizer_url", "effort", "isolated_workers"}
     if not isinstance(info, dict) or set(info) - fields:
         raise ValueError("Invalid SPEC_SLICES_CONTEXT")
+    workers = info.get("isolated_workers")
+    if workers is not None and (type(workers) is not int or workers < 1):
+        raise ValueError("Expected a positive isolated_workers count")
     return info
 
 

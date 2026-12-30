@@ -6,6 +6,7 @@ associate executable checks with that action.
 
 **Start here:** [Pi setup and full-queue prompt](docs/pi-workflow.md) ·
 [Prompt em português](docs/pi-workflow.md#portuguese-prompt-for-pi) ·
+[Automatic execution order](#automatic-execution-order) ·
 [Verify a unit](docs/pi-workflow.md#verify-record-and-advance) ·
 [Resume after a stop](docs/pi-workflow.md#resume-after-a-stop) ·
 [Install Spec Kit](#install-with-spec-kit) · [BDD](#executable-gherkin-with-playwright-bdd)
@@ -64,7 +65,7 @@ slicing and remains authoritative for native validation.
 
 ## Check the closure order offline
 
-From a project root, run the following command before implementing a queue.
+For an optional diagnostic, run the following command from the project root.
 It reads the current Markdown or its linked parts without contacting a model,
 executing the project's commands, writing indexes or approving any evidence.
 
@@ -106,12 +107,88 @@ members may close in any dependency-compatible order. A parallel work
 marker alone does not change closure rules. Completed and cancelled rows
 are excluded from pending edges. Missing IDs and cycles are errors.
 
-The report identifies the earliest eligible task and its peers. A
+The report identifies the earliest candidate and its peers before scheduling. A
 `consistent` result covers the declared order only. Evidence remains
 unevaluated. Without a policy, `no-policy` preserves legacy behavior.
 To require a nonempty versioned policy for every feature with tasks, set
 `"require_task_order": true` in `.specify/spec-slices.json`. Private rules
 outside the declared inputs cannot be checked.
+
+## How Spec Slices pulls work
+
+The working tree adds pull scheduling to the stable 0.6.12 baseline. Use the
+scripts and adapter from the same checkout for these additions.
+
+**One entry point is enough.** From the project root, request the current unit
+with the command below. A host that supervises the queue can issue the same
+request whenever it needs work. In Pi, use `/slice-continue` once for a
+continuous run. You can skip the diagnostic commands entirely.
+
+```sh
+SLICES=.specify/extensions/spec-slices/scripts/slices.py
+python3 -B "$SLICES" --task resume
+```
+
+### Automatic execution order
+
+1. **Resolve the feature.** Read the native tasks or reconstruct them from
+   editable parts. Validate identifiers and the declared dependency graph,
+   including gates, release conditions and native TLC dependencies.
+2. **Find ready work.** Exclude closed and cancelled items, unfinished
+   prerequisites, declared waits and incomplete predecessor stories. Preserve
+   the project's permitted order. A wait leaves the task open.
+3. **Select within the permitted set.** Consider one task per story, taking
+   its earliest eligible item. In a flexible group or pull mode, prefer
+   mapped scopes, then stories with a completed item, then Markdown order.
+   Unknown scopes and declared acceptance, release and final tasks run alone.
+4. **Limit work in progress.** Account for active local reservations. A
+   resume needs one worker. A batch also requires confirmed worker capacity,
+   compatible context budgets and disjoint paths. Within a permitted set of
+   peers, skip a conflicting candidate and try the next independent story.
+5. **Return the work.** The single-worker path returns the task, its source
+   and the current action and check when defined. A dispatcher receives a
+   bounded plan. An identified pull can reserve one task atomically.
+6. **Verify and reassess.** The host performs the work and supplies the
+   verified unit and evidence on resume. Spec Slices runs applicable approved
+   checks. The project closes the parent only after its criteria pass. Every
+   subsequent request reads the queue again. A reservation, a stopped turn
+   and a plan provide no acceptance evidence.
+
+`--check-order` inspects declared closure constraints. Its first candidate
+can differ from the admitted task. `--queue-state` reports the current
+single-worker decision offline. `--schedule` and `--pull` without a worker ID
+preview a batch. Each command performs its own preflight. A host should use
+the returned assignment for dispatch and treat `blocked` (open work but
+no current assignment) separately from `complete` (no open tasks).
+An explicit `--task T010` inspects a record without authorizing execution.
+
+### When an independent story can move ahead
+
+Existing projects retain strict closure order by default. A contiguous
+`flexible` group permits choice within that group. When the project's
+dependency declarations cover the backlog, the following alternative
+`task-order.json` treats document position as priority across the feature.
+Choose either `mode: "pull"` or `flexible` groups.
+
+```json
+{
+  "version": 1,
+  "mode": "pull",
+  "requires": {"T004": ["T003"]},
+  "blocked": {"T001": "Storage contract under external review"},
+  "gates": {"T005": {"story": "US2", "after": ["T004"]}},
+  "final": "T006"
+}
+```
+
+Suppose T001 heads the list, T002 and T003 are checked, and T004 implements
+a browser preference in US2. A resume returns T004 immediately. T005 waits
+for T004 and any other open work in US2. In pull mode T006 waits for all
+ordinary tasks, gates and releases, including T001. Remove the T001 wait
+when the review ends. A task depending on T001 stays ineligible throughout
+the wait. Declare real dependencies explicitly. The planner cannot determine
+from prose whether two features share a business rule or query an external
+issue tracker. It never rewrites priorities, checks boxes or edits policies.
 
 ## Quick start with Pi
 
@@ -160,7 +237,7 @@ project's Spec Kit integration. The Pi adapter supplies `/slice-verify`, `/slice
 | End automatic continuation | `/slice-stop` | Cancels future autonomous turns |
 | Schedule one increment | `/slice-run` | May dispatch workers when capacity and task isolation permit |
 | Refresh the review after editing a document | `/speckit.spec-slices.sync` | Rebuilds the menu and publishes editable parts and indexes where needed |
-| Read the first open task in document order | `/speckit.spec-slices.task next` | Shows the original item, source paths and any available units |
+| Inspect the current admitted task | `/speckit.spec-slices.task next` | Shows the original item, source paths and any available units |
 | Inspect a particular task | `/speckit.spec-slices.task T010` | Shows that task and its unit menu |
 | Inspect one unit | `/speckit.spec-slices.task T010.2` | Shows the parent item, one action and its acceptance check |
 | Prepare for a tool that parses whole Markdown files | `/speckit.spec-slices.restore` | Reassembles the managed documents offline, preserving edits |
@@ -593,13 +670,13 @@ scheduling. A unit of `T055-A` is selected as `T055-A.1`. The
 v0.4.0 package may require `--map T055-A` followed by `--page` to read a
 suffixed task.
 Record evidence separately. `next` keeps returning T010 while it remains
-the first open task. It does not resolve project issue status or determine
+the selected task. It does not resolve project issue status or determine
 whether every dependency in prose is satisfied. Check the project tracker
 and prerequisites before acting on that item. Close the parent only after
 all original criteria pass.
 
 **Resume one unit at a time.** Use `/speckit.spec-slices.task resume` for
-the first action and check of the first open task. An unmapped task still
+the first action and check of the selected task. An unmapped task still
 returns its full Markdown item and an empty menu. To continue after
 validating all checks through T010.1, run:
 
@@ -645,15 +722,55 @@ In a trusted Pi project run `/slice-run` or send exactly
 These requests stop after one increment or a blocker. For continuous work
 use the [queue prompt](docs/pi-workflow.md#one-prompt-for-the-whole-queue). For a read-only preview use
 `python3 .specify/extensions/spec-slices/scripts/slices.py --schedule --agent-workers 2`.
-The caller limit defaults to one. The CLI never starts workers.
+The host supplies the worker limit.
 
-No project schedule is required. The planner reads open tasks in order, groups
-literal repository paths from tasks and units by [USn], and stops at ambiguous
-scope, shared files, dependencies or release checks. It cannot infer every
-semantic dependency. Review diffs before applying them. An optional
-`story-schedule.json` beside tasks.md can explicitly declare scopes and
-predecessors (schema examples in tests/test_schedule.py). It does not override
-capacity checks.
+A project can use automatic scope discovery. The planner groups literal
+repository paths in tasks and units by story. Labels such as `[US34-THEME]`
+and `[US01.06-A]` identify US34 and US01.06. A gate on US01 includes its
+dotted children. For legacy lists without an order policy, batch discovery
+retains the conservative open prefix, stopping at the first ambiguous or
+conflicting item. Single-worker selection keeps document order.
+
+To supply known paths or story dependencies, place `story-schedule.json`
+beside `tasks.md`. An explicit mapping replaces path discovery. List the
+full scope and membership of each mapped story. A path and its descendant
+conflict even when their spelling differs only in case.
+
+```json
+{
+  "enabled": true,
+  "max_workers": 2,
+  "stories": [
+    {"story":"US1","tasks":["T001"],"depends_on":[],"paths":["src/storage/"]},
+    {"story":"US2","tasks":["T003","T004"],"depends_on":[],"paths":["src/theme/"]}
+  ]
+}
+```
+
+The CLI starts no workers. A portable host can attest to available isolated
+workers and independent inference capacity with a positive `isolated_workers`
+in its current context snapshot. A measured `used` value and room for the
+slice and reserve are required for parallel work. The default is one worker
+without this capability. `--agent-workers` can lower the observed capacity.
+A requested count alone cannot create local model slots.
+
+**Coordinating independent callers.** A dispatcher can request one local
+reservation with `--pull --worker-id ID`. Use a unique ID per worker and
+a shared coordinator directory for all calls on that feature. The dispatcher
+passes the same ID to `--task resume --worker-id ID`, including when it
+supplies evidence. A repeat pull renews the assignment for 30 minutes.
+The response includes its Unix expiry time. Renew before expiry and stop
+writing if renewal fails. A closed or cancelled task frees capacity on the
+next request. Use `--release-worker ID` after stopping a worker and reconciling
+its edits. A changed or ineligible assignment blocks new grants pending
+reconciliation or expiry. An expired worker must pull again.
+
+Reservations use the POSIX workspace lock and private per-user state outside
+the project. Retry a busy lock with backoff. They coordinate cooperating
+callers in the same project root and feature under the same state directory.
+They cannot fence writes across machines or independent worktrees. Route
+allocation through the shared coordinator before handing work to isolated
+copies. Ordinary previews and single-worker resumes acquire no lease.
 
 Pi checks for a clean Git root, Linux, child tooling, a matching local model,
 known context usage, an idle server with no queue and two free slots. Each

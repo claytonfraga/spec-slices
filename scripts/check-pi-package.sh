@@ -45,6 +45,8 @@ JS
 test -s "extension/scripts/profiles.py"
 test -s "extension/scripts/tlc.py"
 test -s "extension/scripts/task_order.py"
+test -s "extension/scripts/schedule.py"
+test -s "extension/scripts/leases.py"
 test -s "extension/scripts/recovery.py"
 
 test -s "extension/scripts/gate.py"

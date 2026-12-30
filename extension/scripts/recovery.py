@@ -61,6 +61,8 @@ class Recovery:
             "session": args.context_session,
             "policy": args.policy,
         }
+        if getattr(args, "worker_id", None):
+            self.identity["worker"] = args.worker_id
         criteria = gate.bindings((config or {}).get("units", {}).get(args.after, []))
         if criteria:
             self.identity["criteria"] = criteria

@@ -101,7 +101,7 @@ async function dispatch(pi: ExtensionAPI, ctx: ExtensionContext) {
     const help = await execute("pi", ["--offline", "--no-approve", "--no-extensions", "--no-mcp", "--help"])
     const capable = ["--tools", "--extension", "--no-extensions", "--no-approve", "--no-mcp", "--no-session"]
       .every(flag => help.includes(flag))
-    const plan = JSON.parse(await execute("python3", [script, "--schedule", "--agent-workers", capable ? "2" : "1"]))
+    const plan = JSON.parse(await execute("python3", [script, "--pull", "--agent-workers", capable ? "2" : "1"]))
     if (plan.workers === 0) return "No eligible Spec Slices assignment. Check dependencies before proceeding."
     if (!capable || plan.model !== model || process.env.SPEC_SLICES_URL) return serial
     if (plan.mode !== "parallel" || plan.workers !== 2 || !independent(plan.assignments)) {

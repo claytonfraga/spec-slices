@@ -78,7 +78,7 @@ def resume(packet, steps, args, layout):
     if args.after:
         match = re.fullmatch(rf"{re.escape(task)}\.([1-9][0-9]*)", args.after)
         if not match or int(match[1]) > len(steps):
-            raise ValueError("Expected a unit of the first open task")
+            raise ValueError("Expected a unit of the selected task")
         completed = int(match[1])
         proof = Path(args.evidence)
         if proof.is_absolute() or ".." in proof.parts:
@@ -103,14 +103,22 @@ def select(args, api, review):
     path = folder / "tasks.md"
     raw = api.layout.read(path)
     records = list(items(raw, api.MarkdownIt("commonmark").enable("table"), path))
-    order = api.task_order.check(path, raw, records)
     key, dot, number = args.task.partition(".")
     first_open = key == "next" or args.task == "resume"
     selected = [item for item in records if (item[1] == " " if first_open else item[0] == key)]
     if not selected or (not first_open and len(selected) != 1):
         raise ValueError("Missing or ambiguous task")
-    if order and first_open:
-        selected = [r for r in selected if r[0] == order["next"]]
+    if first_open:
+        if __package__:
+            from . import schedule
+        else:
+            import schedule
+        decision = schedule.single(folder, snapshot=(raw, records), worker=getattr(args, "worker_id", None))
+        selected = [r for r in selected if r[0] == decision["next"]]
+        if not selected:
+            raise ValueError("No eligible task. " + " ".join(decision["reasons"][:4]))
+    else:
+        api.task_order.check(path, raw, records)
     task, status, start, end = selected[0]
     if sum(row[0] == task for row in records) != 1:
         raise ValueError("Duplicate task ID")

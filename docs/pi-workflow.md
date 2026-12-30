@@ -81,6 +81,12 @@ criterion is satisfied. If a fragment is missing, report which one.
 
 ## One prompt for the whole queue
 
+The adapter uses the [automatic execution order](../README.md#automatic-execution-order).
+A single queue run checks readiness on every turn and resumes one admitted
+task at a time. A flexible group or a declared pull policy permits moving
+past an external wait. No separate order check or scheduling prompt is needed.
+Use `/slice-run` for one capacity-checked batch in a trusted workspace.
+
 Run `/slice-continue` while Pi is idle in a trusted project. To authorize
 the same run with an ordinary message, submit the following sentence by
 itself:
@@ -210,12 +216,12 @@ usage measurement. On a failed recovery, the adapter reports the reason
 and keeps the pending work available. See the
 [host recovery contract](../README.md#recover-a-context-constrained-resume).
 
-A plain resume starts at the first unit of the first open task. Keep a
+A plain resume starts at the first unit of the selected task. Keep a
 record of the last verified unit, revision, evidence file and remaining
 work. After a restart or compaction, use this message:
 
 ```text
-Read the first open task with Spec Slices. Compare existing evidence with
+Read the selected task with Spec Slices. Compare existing evidence with
 the current sources and unit definitions. Recheck any stale or missing
 evidence. Resume after the last contiguous verified unit, then continue
 the implementation and verification cycle through the remaining queue.
@@ -225,7 +231,7 @@ If the model declines the broad request before using tools, start with a
 diagnostic prompt to identify the specific obstacle:
 
 ```text
-Use Spec Slices to inspect the first open task now. Report the unit ID,
+Use Spec Slices to inspect the selected task now. Report the unit ID,
 its acceptance check and the first concrete operation you can perform.
 If you cannot run that operation, quote the exact error or restriction.
 ```

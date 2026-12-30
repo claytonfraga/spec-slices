@@ -9,7 +9,11 @@ Default to next. Run from the workspace root, substituting the selector for ID.
 
     python3 .specify/extensions/spec-slices/scripts/slices.py --task ID
 
-Use resume for the first action and check of the first open task. Prefer the
+Use resume for the first action and check of the selected task. The CLI
+checks dependencies and scheduling automatically. Use the returned task
+even when an earlier row is waiting. Re-read after closure. Never assign a
+batch from --check-order. Dispatch only the assignments returned by --pull,
+within the host's capacity and the project policy. Prefer the
 host's structured `spec_slices_resume` tool when available. With the CLI, keep
 the exit status intact. Exit 75 with `awaiting_context_recovery` identifies a
 recoverable attempt. Follow the host's recovery capabilities and use a new
