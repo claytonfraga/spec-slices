@@ -1,4 +1,4 @@
-# Develop a project with Pi and Spec Slices 0.6.14
+# Develop a project with Pi and Spec Slices 0.6.15
 
 Run `/slice-budget explain` before starting work. Existing projects with `limit` keep fixed mode. To use the percentage defaults, set `"budget":{"mode":"percent"}` in `.specify/spec-slices.json`. See [context budget](https://github.com/claytonfraga/spec-slices/blob/release/0.6/README.md#context-budget).
 
@@ -7,7 +7,7 @@ action and its check within that task. For example, returning a library book
 and issuing a receipt can be two units of one task. The original task still
 owns the acceptance criteria. Pi can implement the changes, run checks and
 update the queue. Spec Slices supplies the current work order and runs checks
-that the project has configured. Version 0.6.14 also applies the bundled
+that the project has configured. Version 0.6.15 also applies the bundled
 requirements policy in Spec Slices prompts, queue commands and their scheduled
 workers, linking observable criteria to sources and revision-relevant
 evidence. It does not alter unrelated Pi conversations. Its installed copy
@@ -34,7 +34,7 @@ pi --list-models
 npm dist-tag ls @claytonfraga/spec-slices
 ```
 
-For a new Pi installation, run `pi install npm:@claytonfraga/spec-slices@0.6.14`.
+For a new Pi installation, run `pi install npm:@claytonfraga/spec-slices@0.6.15`.
 If another adapter is active, keep one copy and restart Pi. With the default
 user-level npm installation, the terminal commands below use this path:
 
@@ -282,8 +282,20 @@ If you cannot run that operation, quote the exact error or restriction.
 
 ## Queue conflicts
 
-Version 0.6.14 checks declared closure dependencies before resuming. If a conflict appears, show the user both sources and ask which order or release classification is intended. See the [offline check](https://github.com/claytonfraga/spec-slices/blob/v0.6.14/README.md#check-the-closure-order-offline).
+Version 0.6.15 checks declared closure dependencies before resuming. If a conflict appears, show the user both sources and ask which order or release classification is intended. See the [offline check](https://github.com/claytonfraga/spec-slices/blob/v0.6.15/README.md#check-the-closure-order-offline).
 
 ## TLC projects
 
-Select `--feature .specs/features/NAME` for a TLC queue. Inspect `--task resume` and honor native approvals before executing work. [TLC slicing and limits](https://github.com/claytonfraga/spec-slices/blob/v0.6.14/README.md#slice-tlc-specifications).
+Select `--feature .specs/features/NAME` for a TLC queue. Inspect `--task resume` and honor native approvals before executing work. [TLC slicing and limits](https://github.com/claytonfraga/spec-slices/blob/v0.6.15/README.md#slice-tlc-specifications).
+
+## Choose an eligible task with the current model
+
+Use the [assisted selection example](https://github.com/claytonfraga/spec-slices/blob/release/0.6/README.md#assisted-task-selection)
+to preview migration and opt into assisted pull. With this policy Pi can
+inspect `--candidates` and reserve an eligible task using its full ID,
+the current queue version and a brief public reason. Pass the reservation's
+`worker_id` to `spec_slices_resume`, including after context recovery.
+Stop and reconcile before releasing, then query again. A stale claim requires
+a new choice. Without a preference, deterministic selection still works.
+Only the current host can supply capacity. Keep the project checks and
+typed receipts for all units even when a task moves ahead of its neighbors.
