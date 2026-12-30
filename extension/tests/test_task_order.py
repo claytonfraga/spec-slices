@@ -98,6 +98,33 @@ class Closure(TestCase):
         with self.assertRaisesRegex(ValueError,"Missing"):
             self.check()
 
+    def test_queue_state_offline_with_and_without_policy(self):
+        self.write(requires={"T001": ["T002"]}, flexible=[["T001", "T002"]])
+        before = self.snapshot()
+        with patch.object(slices, "discover", side_effect=AssertionError):
+            state = json.loads(self.invoke("--queue-state"))
+        self.assertEqual((state["status"], state["next"], state["eligible"], state["open"]),
+                         ("ready", "T002", ["T002"], 2))
+        self.assertEqual(state["evidence"], "not-evaluated")
+        self.assertEqual(before, self.snapshot())
+        self.policy.unlink()
+        self.assertEqual(json.loads(self.invoke("--queue-state"))["next"], "T001")
+        self.tasks.write_text("- [x] T001 Done\n- [~] T002 Cancelled\n")
+        state = json.loads(self.invoke("--queue-state"))
+        self.assertEqual((state["status"], state["next"], state["eligible"], state["open"]),
+                         ("complete", None, [], 0))
+
+    def test_queue_state_rejects_invalid_inventory_and_order(self):
+        with self.assertRaisesRegex(ValueError, "closure cycle"):
+            self.invoke("--queue-state")
+        self.policy.unlink()
+        self.tasks.write_text("- [ ] T001 Same\n- [ ] T001 Duplicate\n")
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            self.invoke("--queue-state")
+        self.tasks.write_text("# Empty\n")
+        with self.assertRaisesRegex(ValueError, "No recognized tasks"):
+            self.invoke("--queue-state")
+
     def test_reject_invalid(self):
         for invalid in [dict(requires={"T001":["T900"]}),dict(gates={"T001":{"bad":1}}),
                         dict(flexible=[["T001","T002"],["T001","T002"]]),

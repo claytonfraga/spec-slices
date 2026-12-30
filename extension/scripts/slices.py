@@ -259,6 +259,7 @@ def execute():
     parser.add_argument("--agent-workers", type=int, help="available isolated workers in the calling agent")
     actions.add_argument("--task", help="show a task or one unit, e.g. next, resume, T010 or T010.2")
     actions.add_argument("--check-order", action="store_true", help="check closure dependencies offline")
+    actions.add_argument("--queue-state", action="store_true", help="read queue state without context or verification")
     actions.add_argument("--check-plan", action="store_true", help="inspect the unit verification plan offline")
     actions.add_argument("--approve-checks", metavar="SHA256", help="approve the inspected verification plan locally")
     actions.add_argument("--verify-unit", metavar="UNIT", help="run configured checks for a task or unit offline")
@@ -305,13 +306,21 @@ def execute():
     if args.after is not None or args.evidence is not None:
         if args.task != "resume" or not args.after or not args.evidence:
             parser.error("Use --task resume --after UNIT --evidence FILE")
-    if args.check_order or args.task or args.schedule or args.review:
+    if args.check_order or args.queue_state or args.task or args.schedule or args.review:
         if __package__:
             from . import review
         else:
             import review
         folder = review.scope(args.feature)
         path = folder / "tasks.md" if folder else None
+        if args.queue_state:
+            if (any(v is not None for v in (args.find, args.read, args.limit, args.focus, args.review_id))
+                    or args.keep_originals):
+                parser.error("--queue-state only selects a feature")
+            if not path or not path.is_file():
+                raise ValueError("No feature tasks.md")
+            print(json.dumps(task_order.queue_state(path)))
+            return
         if args.check_order:
             if (args.find is not None or args.read is not None or args.limit is not None
                     or args.focus is not None or args.review_id is not None or args.keep_originals):

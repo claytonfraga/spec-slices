@@ -389,3 +389,78 @@ test("Pi bounds insufficient recovery and exposes unsupported compaction and ter
   failure.settle()
   assert.equal(failure.ctx.compactRequest, undefined)
 })
+
+function queueHost(t) {
+  const hooks = {}, calls = [], warnings = [], prompts = []
+  let id = "session"
+  const cwd = mkdtempSync(join(tmpdir(), "slice-queue-test-"))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const ctx = { cwd, model, isIdle: () => true, isProjectTrusted: () => true,
+    sessionManager: { getSessionId: () => id }, ui: { notify: text => warnings.push(text) } }
+  const host = {
+    state: { status: "ready", scope: "specs/001/tasks.md", next: "T026", open: 2 },
+    replace: () => { id = "other" }, calls, warnings, prompts, ctx, hooks,
+    start: (prompt = "Spec Slices: continue até concluir a fila.") =>
+      hooks.before_agent_start({ messageType: "user", systemPrompt: "Constraints", prompt }, ctx),
+    settle: (overrides = {}) => hooks.agent_before_settle({
+      outcome: "completed", context: { canContinue: true }, entries: [], ...overrides,
+    }, ctx),
+  }
+  install({
+    on(name, handler) { hooks[name] = handler },
+    registerCommand(name, command) { hooks[name] = command.handler },
+    registerTool(tool) { hooks[tool.name] = tool.execute },
+    async sendUserMessage(prompt) { prompts.push(prompt) },
+    async exec(command, args) {
+      calls.push([command, args.at(-1)])
+      return host.error ? { code: 1, stdout: "", stderr: host.error } :
+        { code: 0, stdout: JSON.stringify(host.state), stderr: "" }
+    },
+  })
+  return host
+}
+
+test("continuous Pi queue advances across a normal stop and stops when complete", async t => {
+  const host = queueHost(t)
+  await host.hooks["slice-continue"]("", host.ctx)
+  assert.deepEqual(host.prompts, ["Spec Slices: continue until the queue is complete."])
+  assert.match((await host.start()).systemPrompt, /First eligible task: T026/)
+  host.state = { ...host.state, next: "T027", open: 1 }
+  const next = await host.settle()
+  assert.equal(next.continue, true)
+  assert.match(next.entries.at(-1).content, /Next eligible task: T027/)
+  host.state = { ...host.state, status: "complete", next: null, open: 0 }
+  const complete = await host.settle()
+  assert.equal(complete.continue, false)
+  assert.match(complete.entries.at(-1).content, /queue complete/)
+  assert.equal(await host.settle(), undefined)
+  assert.deepEqual(host.calls, Array.from({ length: 3 }, () => ["python3", "--queue-state"]))
+})
+
+test("continuous Pi queue retries no-progress once and pauses with the next task", async t => {
+  const host = queueHost(t)
+  await host.start()
+  assert.equal((await host.settle()).continue, true)
+  const result = await host.settle()
+  assert.equal(result.continue, false)
+  assert.match(result.entries.at(-1).content, /paused at T026/)
+  assert.equal(await host.settle(), undefined)
+})
+
+test("continuous Pi queue honors cancel, project changes, user prompts and indispensable decisions", async t => {
+  for (const action of ["stop", "abort", "error", "switch", "scope", "prompt", "pause", "blocked", "invalid"]) {
+    const host = queueHost(t)
+    await host.start()
+    if (action === "stop") await host.hooks["slice-stop"]("", host.ctx)
+    if (action === "abort" || action === "error") await host.settle({ outcome: action === "abort" ? "aborted" : "error" })
+    if (action === "switch") host.replace()
+    if (action === "scope") host.state.scope = "specs/002/tasks.md"
+    if (action === "blocked") host.state = { ...host.state, status: "blocked", next: null }
+    if (action === "invalid") host.error = "Dependency cycle"
+    if (action === "prompt") await host.start("Review the tests")
+    if (action === "pause")
+      await host.hooks.spec_slices_pause_queue("call", { reason: "Requires approval" }, undefined, undefined, host.ctx)
+    assert.notEqual((await host.settle())?.continue, true, action)
+    assert.equal(await host.settle(), undefined, action)
+  }
+})
